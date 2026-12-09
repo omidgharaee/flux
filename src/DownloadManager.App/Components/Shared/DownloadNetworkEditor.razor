@@ -1,0 +1,158 @@
+@using DownloadManager.Core
+@using L = DownloadManager.Core.Localization.Messages
+
+<div class="network-editor" id="@Id">
+    <div class="network-head">
+        <label>@L.Get("DownloadNetwork")</label>
+    </div>
+    <div class="network-selector" role="group" aria-label="@L.Get("DownloadNetwork")">
+        <button type="button"
+                class="network-chip network-auto @(SelectedIds.Count == 0 ? "chosen" : "")"
+                aria-pressed="@(SelectedIds.Count == 0)"
+                @onclick="SelectAutoAsync">
+            <span class="network-indicator single @(SelectedIds.Count == 0 ? "on" : "")" aria-hidden="true"></span>
+            <span class="network-name">@L.Get("NetworkAutoPrimary")</span>
+        </button>
+
+        <div class="network-dropdown">
+            <button type="button"
+                    class="network-dropdown-trigger @(SelectedIds.Count > 0 ? "chosen" : "") @(_menuOpen ? "open" : "")"
+                    disabled="@(TotalOptionCount == 0)"
+                    aria-haspopup="listbox"
+                    aria-expanded="@(_menuOpen ? "true" : "false")"
+                    @onclick="ToggleMenu">
+                <span class="network-dropdown-text">@DropdownSummary</span>
+                <svg class="network-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </button>
+
+            @if (_menuOpen && TotalOptionCount > 0)
+            {
+                <div class="network-dropdown-backdrop" @onclick="CloseMenu"></div>
+                <div class="network-dropdown-menu" role="listbox" aria-multiselectable="@(AllowMultiSelect ? "true" : "false")">
+                    @foreach (var adapter in Adapters)
+                    {
+                        var chosen = IsChosen(adapter.Id);
+                        <button type="button"
+                                role="option"
+                                aria-selected="@(chosen ? "true" : "false")"
+                                class="network-option @(chosen ? "chosen" : "")"
+                                @onclick="() => ToggleAdapterAsync(adapter.Id)">
+                            <span class="network-indicator @(AllowMultiSelect ? "multi" : "single") @(chosen ? "on" : "")" aria-hidden="true"></span>
+                            <span class="network-name">@adapter.Name</span>
+                            @if (adapter.IsPrimary)
+                            {
+                                <span class="network-badge">@L.Get("NetworkPrimaryBadge")</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(adapter.DisplayAddress))
+                            {
+                                <span class="network-sub">@adapter.DisplayAddress</span>
+                            }
+                        </button>
+                    }
+                    @foreach (var staleId in StaleSelectedIds)
+                    {
+                        <button type="button"
+                                role="option"
+                                aria-selected="true"
+                                class="network-option chosen"
+                                @onclick="() => ToggleAdapterAsync(staleId)">
+                            <span class="network-indicator @(AllowMultiSelect ? "multi" : "single") on" aria-hidden="true"></span>
+                            <span class="network-name">@staleId</span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <button type="button" class="network-refresh" @onclick="OnRefresh" title="@L.Get("NetworkRefresh")" aria-label="@L.Get("NetworkRefresh")">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+    </div>
+    @if (Adapters.Count == 0)
+    {
+        <p class="field-help">@L.Get("NetworkNoneAvailable")</p>
+    }
+    else if (SelectedIds.Count > 1)
+    {
+        <p class="field-help network-multi-active">@L.Format("NetworkMultiHint", SelectedIds.Count)</p>
+    }
+    else if (SelectedIds.Count == 1)
+    {
+        <p class="field-help">@L.Format("NetworkSingleHint", ResolveDisplayName(SelectedIds[0]))</p>
+    }
+    else if (PrimaryAdapter is { } primary)
+    {
+        <p class="field-help">@L.Format("NetworkAutoHint", primary.Name)</p>
+    }
+    @if (!AllowMultiSelect && !string.IsNullOrWhiteSpace(DisabledReason))
+    {
+        <p class="field-help network-disabled-note">@DisabledReason</p>
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "download-network";
+    [Parameter] public IReadOnlyList<NetworkAdapterInfo> Adapters { get; set; } = [];
+    [Parameter] public IReadOnlyList<string> SelectedIds { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyList<string>> SelectedIdsChanged { get; set; }
+    [Parameter] public bool AllowMultiSelect { get; set; }
+    [Parameter] public string? DisabledReason { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+
+    private bool _menuOpen;
+
+    private NetworkAdapterInfo? PrimaryAdapter => Adapters.FirstOrDefault(a => a.IsPrimary) ?? Adapters.FirstOrDefault();
+
+    private IEnumerable<string> StaleSelectedIds =>
+        SelectedIds.Where(id => Adapters.All(a => !string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase)));
+
+    private int TotalOptionCount => Adapters.Count + StaleSelectedIds.Count();
+
+    private string DropdownSummary => SelectedIds.Count switch
+    {
+        0 => L.Format("NetworkChooseDropdown", TotalOptionCount),
+        1 => ResolveDisplayName(SelectedIds[0]),
+        _ => L.Format("NetworkSelectedSummary", SelectedIds.Count, string.Join(", ", SelectedIds.Select(ResolveDisplayName)))
+    };
+
+    private bool IsChosen(string id) =>
+        SelectedIds.Any(item => string.Equals(item, id, StringComparison.OrdinalIgnoreCase));
+
+    private string ResolveDisplayName(string id) =>
+        Adapters.FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
+
+    private void ToggleMenu()
+    {
+        if (TotalOptionCount > 0) _menuOpen = !_menuOpen;
+    }
+
+    private void CloseMenu() => _menuOpen = false;
+
+    private Task SelectAutoAsync()
+    {
+        _menuOpen = false;
+        return SelectedIds.Count == 0
+            ? Task.CompletedTask
+            : SelectedIdsChanged.InvokeAsync([]);
+    }
+
+    private Task ToggleAdapterAsync(string id)
+    {
+        if (!AllowMultiSelect)
+        {
+            _menuOpen = false;
+            IReadOnlyList<string> singleNext = SelectedIds.Count == 1 && string.Equals(SelectedIds[0], id, StringComparison.OrdinalIgnoreCase)
+                ? []
+                : [id];
+            return SelectedIdsChanged.InvokeAsync(singleNext);
+        }
+
+        var next = SelectedIds.ToList();
+        var index = next.FindIndex(item => string.Equals(item, id, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0) next.RemoveAt(index);
+        else next.Add(id);
+        return SelectedIdsChanged.InvokeAsync(next);
+    }
+}

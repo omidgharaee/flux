@@ -1,0 +1,106 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+        <MauiVersion>10.0.20</MauiVersion>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <SelfContained>true</SelfContained>
+
+        <!-- Note for MacCatalyst:
+            The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
+            When specifying both architectures, use the plural <RuntimeIdentifiers> instead of the singular <RuntimeIdentifier>.
+            The Mac App Store will NOT accept apps with ONLY maccatalyst-arm64 indicated;
+            either BOTH runtimes must be indicated or ONLY macatalyst-x64. -->
+        <!-- For example: <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
+
+        <OutputType>Exe</OutputType>
+        <RootNamespace>DownloadManager.App</RootNamespace>
+        <UseMaui>true</UseMaui>
+        <SingleProject>true</SingleProject>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnableDefaultCssItems>false</EnableDefaultCssItems>
+        <Nullable>enable</Nullable>
+
+        <!-- Enable XAML source generation for faster build times and improved performance.
+             This generates C# code from XAML at compile time instead of runtime inflation.
+             To disable, remove this line.
+             For individual files, you can override by setting Inflator metadata:
+               <MauiXaml Update="MyPage.xaml" Inflator="Default" /> (reverts to defaults: Runtime for Debug, XamlC for Release)
+               <MauiXaml Update="MyPage.xaml" Inflator="Runtime" /> (force runtime inflation) -->
+        <MauiXamlInflator>SourceGen</MauiXamlInflator>
+
+        <!-- Display name -->
+        <ApplicationTitle>Flux Download Manager</ApplicationTitle>
+
+        <!-- App Identifier -->
+        <ApplicationId>com.flux.downloadmanager</ApplicationId>
+
+        <!-- Versions -->
+        <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+        <ApplicationVersion>1</ApplicationVersion>
+        <Version>1.0.0</Version>
+        <FileVersion>1.0.0.0</FileVersion>
+        <AssemblyVersion>1.0.0.0</AssemblyVersion>
+
+        <!-- EXE File Properties & Developer Details -->
+        <Authors>Omid Gharaee</Authors>
+        <Company>Omid Gharaee</Company>
+        <Product>Flux Download Manager</Product>
+        <AssemblyTitle>Flux Download Manager</AssemblyTitle>
+        <Description>Fast multi-connection desktop download manager for Windows.</Description>
+        <Copyright>Copyright © Omid Gharaee</Copyright>
+
+        <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
+        <WindowsPackageType>None</WindowsPackageType>
+        <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+        <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- App Icon -->
+        <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="Transparent" />
+
+        <!-- Splash Screen -->
+        <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0C1119" BaseSize="128,128" />
+
+        <!-- Images -->
+        <MauiImage Include="Resources\Images\*" />
+
+        <!-- Custom Fonts -->
+        <MauiFont Include="Resources\Fonts\*" />
+
+        <!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
+        <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\DownloadManager.Core\DownloadManager.Core.csproj" />
+        <ProjectReference Include="..\DownloadManager.BrowserBridge\DownloadManager.BrowserBridge.csproj" ReferenceOutputAssembly="false" />
+        <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+        <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.0" />
+    </ItemGroup>
+
+    <Target Name="CopyBrowserBridgeForBuild" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+        <ItemGroup><BridgeBuildFiles Include="..\DownloadManager.BrowserBridge\bin\$(Configuration)\net10.0-windows10.0.19041.0\win-x64\**\*" Exclude="..\DownloadManager.BrowserBridge\bin\$(Configuration)\net10.0-windows10.0.19041.0\win-x64\publish\**\*" /></ItemGroup>
+        <Copy SourceFiles="@(BridgeBuildFiles)" DestinationFiles="@(BridgeBuildFiles->'$(TargetDir)BrowserBridge\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+        <ItemGroup><BrowserExtensionFiles Include="..\..\browser-extension\**\*" /></ItemGroup>
+        <Copy SourceFiles="@(BrowserExtensionFiles)" DestinationFiles="@(BrowserExtensionFiles->'$(TargetDir)BrowserExtension\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    </Target>
+    <ItemGroup>
+        <Content Include="..\..\vendor\MediaTools\ffmpeg.exe;..\..\vendor\MediaTools\ffprobe.exe;..\..\vendor\MediaTools\*.txt;..\..\vendor\MediaTools\*LICENSE*;..\..\vendor\MediaTools\*COPYING*" Link="MediaTools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Target Name="PublishBrowserBridge" AfterTargets="Publish" Condition="'$(DesignTimeBuild)' != 'true'">
+        <MSBuild Projects="..\DownloadManager.BrowserBridge\DownloadManager.BrowserBridge.csproj" Targets="Publish" RemoveProperties="PublishDir;TargetFramework;RuntimeIdentifier;SelfContained" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true;PublishTrimmed=false" />
+        <ItemGroup><BridgePublishedFiles Include="..\DownloadManager.BrowserBridge\bin\$(Configuration)\net10.0-windows10.0.19041.0\win-x64\publish\**\*" /></ItemGroup>
+        <Copy SourceFiles="@(BridgePublishedFiles)" DestinationFiles="@(BridgePublishedFiles->'$(PublishDir)BrowserBridge\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+        <ItemGroup><BrowserExtensionPublishFiles Include="..\..\browser-extension\**\*" /></ItemGroup>
+        <Copy SourceFiles="@(BrowserExtensionPublishFiles)" DestinationFiles="@(BrowserExtensionPublishFiles->'$(PublishDir)BrowserExtension\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    </Target>
+</Project>

@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Flux Download Manager",
+  "version": "1.1.0",
+  "description": "Send browser downloads and detected web videos in any quality or MP3 to Flux.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Flux Download Manager",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0s1x5sWc1p76xDsdimaWkoIMtQYe0i2LIFmMuQ+3U8KaYNPJlYQcI+rHABd66PiZoaUzE5drK+4RYtAJfULkvJy7jWRn70GweZfLi9G6Oy1yZ3Nz1o0vfZafWGL9NIO1L7pnejkE4RgFTPHazxkEdwYh74xQESnomFNs4dPCmVfByh+WLPIpf1V9tXgrFJjXl6dwlYSdkwEa4g30sywaiImbfuIzz3GHWCVOLsIVXgjZf7cjBrOAV3v3a0/R21VdrjU4blG9jv750atG0zOgOknuJdFOnopuaQ9SxbMBMZ8O3pnd3R59IhYK6HRD4D3hB6ILfNlhKxAz/immQRcrCQIDAQAB",
+  "permissions": [
+    "downloads",
+    "nativeMessaging",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

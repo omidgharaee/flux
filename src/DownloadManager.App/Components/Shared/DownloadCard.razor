@@ -1,0 +1,104 @@
+@using L = DownloadManager.Core.Localization.Messages
+<article class="download-card @Job.Status.ToString().ToLowerInvariant()">
+    <div class="file-heading">
+        <div class="file-art @Display.FileIcon(Job.FileName)"><Icon Name="@Display.FileIcon(Job.FileName)" /></div>
+        <div class="file-title">
+            <h3 dir="auto" title="@Job.FileName">@Job.FileName</h3>
+            <span class="file-source" dir="ltr" title="@Job.Url">@Host</span>
+        </div>
+        <span class="status status-@Job.Status.ToString().ToLowerInvariant()"><span class="status-dot"></span>@Display.Status(Job.Status)</span>
+        <div class="file-actions">
+            @if (Job.Status is DownloadStatus.Downloading or DownloadStatus.Connecting or DownloadStatus.Queued or DownloadStatus.Retrying)
+            {
+                <button class="icon-button" title="@L.Get("PauseDownload")" aria-label="@L.Get("PauseDownload")" @onclick="() => OnPause.InvokeAsync(Job.Id)"><Icon Name="pause" /></button>
+            }
+            else if (Job.Status is DownloadStatus.Paused or DownloadStatus.Failed)
+            {
+                <button class="icon-button resume" title="@L.Get("ResumeDownload")" aria-label="@L.Get("ResumeDownload")" @onclick="() => OnResume.InvokeAsync(Job.Id)"><Icon Name="play" /></button>
+            }
+            else if (Job.Status == DownloadStatus.Scheduled)
+            {
+                <button class="icon-button resume" title="@L.Get("StartNow")" aria-label="@L.Get("StartNow")" @onclick="() => OnStartNow.InvokeAsync(Job.Id)"><Icon Name="play" /></button>
+                <button class="icon-button" title="@L.Get("PauseDownload")" aria-label="@L.Get("PauseDownload")" @onclick="() => OnPause.InvokeAsync(Job.Id)"><Icon Name="pause" /></button>
+                <button class="icon-button" title="@L.Get("EditSchedule")" aria-label="@L.Get("EditSchedule")" @onclick="() => OnEditSchedule.InvokeAsync(Job)"><Icon Name="clock" /></button>
+            }
+            else if (Job.Status == DownloadStatus.ScheduleCancelled)
+            {
+                <button class="icon-button resume" title="@L.Get("StartDownload")" aria-label="@L.Get("StartDownload")" @onclick="() => OnStartCancelled.InvokeAsync(Job.Id)"><Icon Name="play" /></button>
+                <button class="icon-button" title="@L.Get("Reschedule")" aria-label="@L.Get("Reschedule")" @onclick="() => OnEditSchedule.InvokeAsync(Job)"><Icon Name="clock" /></button>
+            }
+            else if (Job.Status == DownloadStatus.Completed)
+            {
+                <button class="icon-button resume" title="@L.Get("Redownload")" aria-label="@L.Get("Redownload")" @onclick="() => OnRedownload.InvokeAsync(Job)"><Icon Name="download" /></button>
+                <button class="icon-button" title="@L.Get("ShowInFolder")" aria-label="@L.Get("ShowInFolder")" @onclick="() => OnShow.InvokeAsync(Job.DestinationPath)"><Icon Name="folder" /></button>
+            }
+            <button class="icon-button danger" title="@L.Get("Remove")" aria-label="@L.Get("Remove")" @onclick="() => OnRemove.InvokeAsync(Job)"><Icon Name="trash" /></button>
+        </div>
+    </div>
+    <div class="progress-meta">
+        <span class="amount" dir="ltr">@Display.Bytes(Job.DownloadedBytes) <span>/ @Display.Bytes(Job.TotalBytes)</span></span>
+        <span class="percent" dir="ltr">@Display.Percent(Job.Progress)%</span>
+    </div>
+    <div class="progress-track @(Job.TotalBytes == null && Job.IsActive ? "indeterminate" : "")" role="progressbar" aria-label="@L.Get("Progress")" aria-valuenow="@((int)Job.Progress)" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-fill" style="width: @(Display.Percent(Job.Progress))%"></div>
+    </div>
+    <div class="file-bottom">
+        <div class="transfer-info">
+            @if (Job.Status == DownloadStatus.Downloading)
+            {
+                <span class="current-speed" dir="ltr">@Display.Bytes(Job.BytesPerSecond)/s</span>
+                <span class="divider-dot">·</span><span>@L.Get("TimeRemaining") <b dir="ltr">@Display.Time(Job.Remaining)</b></span>
+            }
+            else if (Job.Status == DownloadStatus.Completed)
+            {
+                <span class="completed-info"><Icon Name="check" /> @L.Get("FileReady")</span>
+            }
+            else if (Job.Status == DownloadStatus.Scheduled) { <span><Icon Name="clock" /> @L.Format("ScheduledFor", Job.ScheduledAt?.ToLocalTime().ToString("g") ?? "")</span> }
+            else if (Job.Status == DownloadStatus.ScheduleCancelled) { <span>@L.Get("ScheduleCancelledHelp")</span> }
+            else { <span>@(Job.Status == DownloadStatus.Queued ? L.Get("WaitingSlot") : Job.Status == DownloadStatus.Paused ? L.Get("ResumeHelp") : Job.Status == DownloadStatus.Failed ? L.Get("CheckConnection") : L.Get("CheckingFile"))</span> }
+        </div>
+        <button class="detail-toggle" @onclick="() => Expanded = !Expanded" aria-expanded="@Expanded"><Icon Name="network" />@L.Format("SegmentCount", Job.Segments.Count) <span>@(Expanded ? "−" : "+")</span></button>
+    </div>
+    @if (Job.Error != null) { <div class="job-error"><Icon Name="alert" /><span>@L.TranslateSaved(Job.Error)</span></div> }
+    @if (Expanded)
+    {
+        <div class="segment-panel">
+            <div class="segment-heading"><span>@L.Get("Segments")</span><span>@(Job.SupportsResume ? L.Get("SafeResume") : L.Get("ResumeUnconfirmed"))</span></div>
+            <div class="segments" dir="ltr">
+                @foreach (var segment in Job.Segments)
+                {
+                    <div class="segment" title="@($"{Display.Bytes(segment.DownloadedBytes)} / {Display.Bytes(segment.End is {} end ? end - segment.Start + 1 : null)}")"><i style="height: @(Display.Percent(segment.Progress))%"></i></div>
+                }
+            </div>
+            @if (Job.Notice != null) { <p>@L.TranslateSaved(Job.Notice)</p> }
+            <div class="destination" dir="ltr" title="@Job.DestinationPath">@Job.DestinationPath</div>
+        </div>
+    }
+</article>
+@code {
+    [Parameter, EditorRequired] public DownloadSnapshot Job { get; set; } = default!;
+    [Parameter] public EventCallback<Guid> OnPause { get; set; }
+    [Parameter] public EventCallback<Guid> OnResume { get; set; }
+    [Parameter] public EventCallback<DownloadSnapshot> OnEditSchedule { get; set; }
+    [Parameter] public EventCallback<Guid> OnStartNow { get; set; }
+    [Parameter] public EventCallback<Guid> OnStartCancelled { get; set; }
+    [Parameter] public EventCallback<DownloadSnapshot> OnRemove { get; set; }
+    [Parameter] public EventCallback<string> OnShow { get; set; }
+    [Parameter] public EventCallback<DownloadSnapshot> OnRedownload { get; set; }
+    private bool Expanded;
+    private (Guid Id, DownloadStatus Status, long Downloaded, long? Total, long Speed, int Segments, string FileName, string? Error, string? Notice, DateTimeOffset? ScheduledAt, bool Expanded, string Lang)? _lastRendered;
+    private string Host => Uri.TryCreate(Job.Url, UriKind.Absolute, out var uri) ? uri.Host : "";
+
+    protected override bool ShouldRender()
+    {
+        var current = (Job.Id, Job.Status, Job.DownloadedBytes, Job.TotalBytes, (long)Job.BytesPerSecond, Job.Segments.Count, Job.FileName, Job.Error, Job.Notice, Job.ScheduledAt, Expanded, L.Culture.Name);
+        if (Expanded && Job.IsActive)
+        {
+            _lastRendered = current;
+            return true;
+        }
+        if (_lastRendered is { } prev && prev == current) return false;
+        _lastRendered = current;
+        return true;
+    }
+}

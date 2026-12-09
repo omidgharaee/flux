@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (for example v1.0.0). Leave empty to use ApplicationDisplayVersion."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Installer & Publish Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install MAUI Windows workload
+        shell: pwsh
+        run: dotnet workload install maui-windows
+
+      - name: Install WiX Toolset v6 and extensions
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 6.0.2
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          wix extension add -g WixToolset.UI.wixext/6.0.2
+          wix extension add -g WixToolset.BootstrapperApplications.wixext/6.0.2
+
+      - name: Resolve release tag and version
+        id: meta
+        shell: pwsh
+        run: |
+          $rawTag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if ([string]::IsNullOrWhiteSpace($rawTag)) {
+            $appVer = (& dotnet msbuild src/DownloadManager.App/DownloadManager.App.csproj -getProperty:ApplicationDisplayVersion | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($appVer)) { throw "Could not determine version." }
+            $rawTag = "v$appVer"
+          }
+          $cleanVer = $rawTag.Trim().TrimStart('v', 'V')
+          if ($cleanVer -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$') {
+            throw "Invalid release version '$cleanVer'. Expected vX.Y or vX.Y.Z."
+          }
+          $tagName = "v$cleanVer"
+          "tag=$tagName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "version=$cleanVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Resolved release tag=$tagName version=$cleanVer"
+
+      - name: Verify localization & extension tests
+        shell: pwsh
+        run: |
+          python tools/verify_localization.py
+          node tests/browser-extension.test.cjs
+
+      - name: Install FFmpeg / ffprobe media tools
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./tools/Install-MediaTools.ps1
+
+      - name: Build BrowserBridge & run Core tests
+        shell: pwsh
+        run: |
+          dotnet build src/DownloadManager.BrowserBridge/DownloadManager.BrowserBridge.csproj -c Release
+          dotnet build tests/DownloadManager.Core.Tests/DownloadManager.Core.Tests.csproj -c Release
+          dotnet run --project tests/DownloadManager.Core.Tests -c Release --no-build
+          dotnet run --project tests/DownloadManager.Core.Tests -c Release --no-build -- --youtube-only
+
+      - name: Build self-contained Flux-Installer.exe
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./Build-Installer.ps1 -Version "${{ steps.meta.outputs.version }}" -NoVersionBump
+
+      - name: Package browser extension archive and SHA-256 checksum
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $extZip = "Flux-Browser-Extension-v$ver.zip"
+          Compress-Archive -Path "browser-extension\*" -DestinationPath $extZip -Force
+          $hash = (Get-FileHash -LiteralPath "Flux-Installer.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Flux-Installer.exe" | Out-File -FilePath "Flux-Installer.exe.sha256" -Encoding ascii -NoNewline
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Flux Download Manager ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            Flux-Installer.exe
+            Flux-Installer.exe.sha256
+            Flux-Browser-Extension-v${{ steps.meta.outputs.version }}.zip

@@ -1,0 +1,29 @@
+@using DownloadManager.Core
+@using L = DownloadManager.Core.Localization.Messages
+<div class="download-proxy-editor" @onchange="NotifyChanged">
+    <label class="schedule-toggle"><input type="checkbox" @bind="Enabled" @bind:after="NotifyChanged" /> @L.Get("UseDownloadProxy")</label>
+    <p class="field-help">@L.Get("DownloadProxyHelp")</p>
+    @if (Enabled)
+    {
+        <label for="@($"{Id}-mode")">@L.Get("ConnectionMode")</label>
+        <select id="@($"{Id}-mode")" @bind="Mode" @bind:after="NotifyChanged"><option value="@ProxyMode.Direct">@L.Get("DirectMode")</option><option value="@ProxyMode.System">@L.Get("SystemMode")</option><option value="@ProxyMode.Manual">@L.Get("ManualMode")</option></select>
+        @if (Mode == ProxyMode.Manual)
+        {
+            <div class="form-columns"><div><label for="@($"{Id}-protocol")">@L.Get("ProxyType")</label><select id="@($"{Id}-protocol")" @bind="Protocol"><option value="@ProxyProtocol.Http">HTTP</option><option value="@ProxyProtocol.Https">HTTPS</option><option value="@ProxyProtocol.Socks5">SOCKS5</option></select></div><div><label for="@($"{Id}-port")">@L.Get("Port")</label><input id="@($"{Id}-port")" type="number" min="1" max="65535" @bind="Port" /></div></div>
+            <label for="@($"{Id}-host")">@L.Get("ProxyHost")</label><input id="@($"{Id}-host")" dir="ltr" @bind="Host" />
+            <div class="form-columns"><div><label for="@($"{Id}-user")">@L.Get("Username")</label><input id="@($"{Id}-user")" dir="ltr" @bind="Username" autocomplete="off" /></div><div><label for="@($"{Id}-password")">@L.Get("Password")</label><input id="@($"{Id}-password")" type="password" dir="ltr" @bind="Password" autocomplete="new-password" /></div></div>
+            <p class="field-help">@L.Get("SecurePassword")</p>
+        }
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public EventCallback OnChanged { get; set; }
+    private Task NotifyChanged() => OnChanged.InvokeAsync();
+    private bool Enabled;
+    private ProxyMode Mode = ProxyMode.Direct;
+    private ProxyProtocol Protocol = ProxyProtocol.Http;
+    private string Host = "", Username = "", Password = "";
+    private int Port = 8080;
+    public ProxySettings? GetProxy() => Enabled ? new ProxySettings { Mode = Mode, Protocol = Protocol, Host = Host, Port = Port, Username = Username, Password = Password } : null;
+}

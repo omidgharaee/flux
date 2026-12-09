@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Language" xml:space="preserve"><value>زبان</value></data>
+  <data name="Settings" xml:space="preserve"><value>تنظیمات</value></data>
+  <data name="SaveSettings" xml:space="preserve"><value>ذخیرهٔ تنظیمات</value></data>
+  <data name="SettingsSaved" xml:space="preserve"><value>تنظیمات ذخیره شد.</value></data>
+  <data name="Unknown"><value>نامشخص</value></data>
+  <data name="Queued"><value>در صف</value></data>
+  <data name="Connecting"><value>اتصال به سرور</value></data>
+  <data name="Downloading"><value>در حال دانلود</value></data>
+  <data name="Pausing"><value>در حال توقف</value></data>
+  <data name="Paused"><value>متوقف‌شده</value></data>
+  <data name="Completed"><value>تکمیل‌شده</value></data>
+  <data name="NeedsAttention"><value>نیاز به بررسی</value></data>
+  <data name="AllDownloads"><value>همهٔ دانلود</value></data>
+  <data name="Errors"><value>خطاها</value></data>
+  <data name="All"><value>همه</value></data>
+  <data name="Compressed"><value>فشرده</value></data>
+  <data name="Documents"><value>اسناد</value></data>
+  <data name="Music"><value>موسیقی</value></data>
+  <data name="Programs"><value>برنامه‌ها</value></data>
+  <data name="Video"><value>ویدیو</value></data>
+  <data name="Images"><value>تصاویر</value></data>
+  <data name="Other"><value>سایر</value></data>
+  <data name="Scheduled" xml:space="preserve"><value>زمان‌بندی‌شده</value></data>
+</root>

@@ -1,0 +1,572 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="YourDownloads" xml:space="preserve">
+    <value>فضای دانلود شما</value>
+  </data>
+  <data name="Downloads" xml:space="preserve">
+    <value>فهرست دانلود</value>
+  </data>
+  <data name="DownloadFolder" xml:space="preserve">
+    <value>پوشهٔ دانلود</value>
+  </data>
+  <data name="UnlimitedSpeed" xml:space="preserve">
+    <value>سرعت، بدون محدودیت</value>
+  </data>
+  <data name="EngineDescription" xml:space="preserve">
+    <value>دانلود چندبخشی، متناسب با ظرفیت اتصال شما.</value>
+  </data>
+  <data name="EngineReady" xml:space="preserve">
+    <value>موتور دانلود آماده است</value>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>نسخهٔ ۱.۰</value>
+  </data>
+  <data name="Workspace" xml:space="preserve">
+    <value>فضای شخصی</value>
+  </data>
+  <data name="Manager" xml:space="preserve">
+    <value>مدیریت دانلود</value>
+  </data>
+  <data name="Transferring" xml:space="preserve">
+    <value>در حال انتقال</value>
+  </data>
+  <data name="Ready" xml:space="preserve">
+    <value>آماده برای شروع</value>
+  </data>
+  <data name="Capacity" xml:space="preserve">
+    <value>با تمام ظرفیت</value>
+  </data>
+  <data name="Headline" xml:space="preserve">
+    <value>دانلود، با تمام سرعت</value>
+  </data>
+  <data name="Subtitle" xml:space="preserve">
+    <value>فایل‌هایتان را اضافه کنید. ادامهٔ مسیر با Flux.</value>
+  </data>
+  <data name="NewDownload" xml:space="preserve">
+    <value>دانلود جدید</value>
+  </data>
+  <data name="Statistics" xml:space="preserve">
+    <value>آمار دانلود</value>
+  </data>
+  <data name="Speed" xml:space="preserve">
+    <value>سرعت لحظه‌ای</value>
+  </data>
+  <data name="NoSpeedLimit" xml:space="preserve">
+    <value>بدون محدودکنندهٔ سرعت</value>
+  </data>
+  <data name="ActiveDownloads" xml:space="preserve">
+    <value>دانلودهای فعال</value>
+  </data>
+  <data name="Files" xml:space="preserve">
+    <value>فایل</value>
+  </data>
+  <data name="Parallel" xml:space="preserve">
+    <value>موازی</value>
+  </data>
+  <data name="Received" xml:space="preserve">
+    <value>دریافت‌شده</value>
+  </data>
+  <data name="PauseAll" xml:space="preserve">
+    <value>توقف همه</value>
+  </data>
+  <data name="ResumeAll" xml:space="preserve">
+    <value>ادامهٔ همه</value>
+  </data>
+  <data name="SearchLabel" xml:space="preserve">
+    <value>جستجو در دانلود</value>
+  </data>
+  <data name="SearchPlaceholder" xml:space="preserve">
+    <value>جستجوی فایل…</value>
+  </data>
+  <data name="FirstDownload" xml:space="preserve">
+    <value>اولین دانلودتان را شروع کنید</value>
+  </data>
+  <data name="EmptyView" xml:space="preserve">
+    <value>فایلی در این بخش نیست</value>
+  </data>
+  <data name="FirstDownloadHelp" xml:space="preserve">
+    <value>یک لینک مستقیم اضافه کنید؛ Flux آن را با چند اتصال دریافت می‌کند.</value>
+  </data>
+  <data name="EmptyViewHelp" xml:space="preserve">
+    <value>فیلتر یا عبارت جستجو را تغییر دهید.</value>
+  </data>
+  <data name="AddLink" xml:space="preserve">
+    <value>افزودن لینک دانلود</value>
+  </data>
+  <data name="ItemsPerPage" xml:space="preserve">
+    <value>تعداد نمایش در هر صفحه</value>
+  </data>
+  <data name="ShowCount" xml:space="preserve">
+    <value>تعداد نمایش</value>
+  </data>
+  <data name="All" xml:space="preserve">
+    <value>همه</value>
+  </data>
+  <data name="Previous" xml:space="preserve">
+    <value>قبلی</value>
+  </data>
+  <data name="Next" xml:space="preserve">
+    <value>بعدی</value>
+  </data>
+  <data name="Footer" xml:space="preserve">
+    <value>دانلود مطمئن. ادامهٔ آسان.</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>بستن</value>
+  </data>
+  <data name="AddTitle" xml:space="preserve">
+    <value>یک لینک تا شروع دانلود</value>
+  </data>
+  <data name="BrowserDownload" xml:space="preserve">
+    <value>دانلود از مرورگر</value>
+  </data>
+  <data name="DirectLinkHelp" xml:space="preserve">
+    <value>لینک مستقیم فایل را وارد کنید.</value>
+  </data>
+  <data name="BrowserHelp" xml:space="preserve">
+    <value>برای دانلود با Flux، شروع دانلود را بزنید؛ در صورت انصراف، مرورگر دانلود را ادامه می‌دهد.</value>
+  </data>
+  <data name="FileUrl" xml:space="preserve">
+    <value>آدرس فایل</value>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>چسباندن از کلیپ‌بورد</value>
+  </data>
+  <data name="FileName" xml:space="preserve">
+    <value>نام فایل</value>
+  </data>
+  <data name="Editable" xml:space="preserve">
+    <value>قابل ویرایش</value>
+  </data>
+  <data name="OriginalName" xml:space="preserve">
+    <value>نام اصلی فایل استفاده می‌شود</value>
+  </data>
+  <data name="SaveFolder" xml:space="preserve">
+    <value>پوشهٔ ذخیره‌سازی</value>
+  </data>
+  <data name="ChooseFolder" xml:space="preserve">
+    <value>انتخاب پوشه</value>
+  </data>
+  <data name="OneDownloadFolder" xml:space="preserve">
+    <value>این مسیر فقط برای همین دانلود است.</value>
+  </data>
+  <data name="ParallelConnections" xml:space="preserve">
+    <value>تعداد اتصال هم‌زمان</value>
+  </data>
+  <data name="MaxConnections" xml:space="preserve">
+    <value>حداکثر ۳۲</value>
+  </data>
+  <data name="ConnectionsHelp" xml:space="preserve">
+    <value>اتصال‌های بیشتر می‌توانند محدودیت هر اتصال را کاهش دهند. سرعت نهایی به اینترنت و سرور بستگی دارد.</value>
+  </data>
+  <data name="Adding" xml:space="preserve">
+    <value>در حال افزودن…</value>
+  </data>
+  <data name="StartDownload" xml:space="preserve">
+    <value>شروع دانلود</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>انصراف</value>
+  </data>
+  <data name="ContinueBrowser" xml:space="preserve">
+    <value>ادامه در مرورگر</value>
+  </data>
+  <data name="DownloadSettings" xml:space="preserve">
+    <value>تنظیمات دانلود</value>
+  </data>
+  <data name="SettingsHelp" xml:space="preserve">
+    <value>اتصال و فضای ذخیره را به دلخواه تنظیم کنید.</value>
+  </data>
+  <data name="FolderHelp" xml:space="preserve">
+    <value>تغییر پوشه فقط روی دانلودهای جدید اعمال می‌شود.</value>
+  </data>
+  <data name="ConnectionsPerDownload" xml:space="preserve">
+    <value>اتصال هر دانلود</value>
+  </data>
+  <data name="SimultaneousDownloads" xml:space="preserve">
+    <value>دانلود هم‌زمان</value>
+  </data>
+  <data name="Proxy" xml:space="preserve">
+    <value>پروکسی</value>
+  </data>
+  <data name="ConnectionMode" xml:space="preserve">
+    <value>روش اتصال</value>
+  </data>
+  <data name="DirectMode" xml:space="preserve">
+    <value>اتصال مستقیم (بدون پروکسی)</value>
+  </data>
+  <data name="SystemMode" xml:space="preserve">
+    <value>استفاده از پروکسی سیستم</value>
+  </data>
+  <data name="ManualMode" xml:space="preserve">
+    <value>پروکسی دستی</value>
+  </data>
+  <data name="SystemProxyHelp" xml:space="preserve">
+    <value>تنظیمات پیش‌فرض شبکهٔ سیستم استفاده می‌شود؛ نیازی به وارد کردن آدرس نیست.</value>
+  </data>
+  <data name="DirectProxyHelp" xml:space="preserve">
+    <value>دانلود بدون استفاده از پروکسی برنامه یا سیستم انجام می‌شود.</value>
+  </data>
+  <data name="ProxyType" xml:space="preserve">
+    <value>نوع پروکسی</value>
+  </data>
+  <data name="Port" xml:space="preserve">
+    <value>پورت</value>
+  </data>
+  <data name="ProxyHost" xml:space="preserve">
+    <value>نام میزبان یا IP</value>
+  </data>
+  <data name="Username" xml:space="preserve">
+    <value>نام کاربری</value>
+  </data>
+  <data name="Optional" xml:space="preserve">
+    <value>اختیاری</value>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>رمز عبور</value>
+  </data>
+  <data name="SecurePassword" xml:space="preserve">
+    <value>رمز عبور در فضای امن ویندوز ذخیره می‌شود.</value>
+  </data>
+  <data name="ProxyChangeHelp" xml:space="preserve">
+    <value>تغییر پروکسی روی دانلودهای جدید و دانلودهایی که پس از توقف ادامه می‌دهید اعمال می‌شود. دانلودهای جاری با اتصال قبلی ادامه می‌یابند.</value>
+  </data>
+  <data name="BrowserIntegration" xml:space="preserve">
+    <value>اتصال به مرورگر</value>
+  </data>
+  <data name="ExtensionHelp" xml:space="preserve">
+    <value>در Chrome یا Edge صفحهٔ افزونه‌ها را باز کنید، حالت توسعه‌دهنده را فعال کنید و پوشهٔ زیر را با «Load unpacked» اضافه کنید.</value>
+  </data>
+  <data name="OpenExtensionFolder" xml:space="preserve">
+    <value>باز کردن پوشهٔ افزونه</value>
+  </data>
+  <data name="BridgeReady" xml:space="preserve">
+    <value>پل اتصال مرورگر آماده است.</value>
+  </data>
+  <data name="BridgeMissing" xml:space="preserve">
+    <value>پل مرورگر پیدا نشد؛ برنامه را از خروجی کامل اجرا کنید.</value>
+  </data>
+  <data name="Saving" xml:space="preserve">
+    <value>در حال ذخیره…</value>
+  </data>
+  <data name="SaveSettings" xml:space="preserve">
+    <value>ذخیرهٔ تنظیمات</value>
+  </data>
+  <data name="RemoveTitle" xml:space="preserve">
+    <value>حذف از فهرست؟</value>
+  </data>
+  <data name="RemoveCompletedHelp" xml:space="preserve">
+    <value>فایل دانلودشده در پوشه باقی می‌ماند.</value>
+  </data>
+  <data name="RemovePartialHelp" xml:space="preserve">
+    <value>دانلود متوقف و بخش‌های ناتمام آن حذف می‌شوند.</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>حذف از فهرست</value>
+  </data>
+  <data name="AlsoDeleteFile" xml:space="preserve">
+    <value>حذف هم‌زمان خود فایل از پوشه</value>
+  </data>
+  <data name="RemoveHistoryAndFile" xml:space="preserve">
+    <value>حذف تاریخچه و فایل</value>
+  </data>
+  <data name="RemoveAll" xml:space="preserve">
+    <value>حذف همه</value>
+  </data>
+  <data name="RemoveAllTitle" xml:space="preserve">
+    <value>حذف همهٔ موارد از تاریخچه؟</value>
+  </data>
+  <data name="RemoveAllHelp" xml:space="preserve">
+    <value>تمام موارد از فهرست دانلودها پاک می‌شوند؛ فایل‌های تکمیل‌شده در پوشهٔ خود باقی می‌مانند.</value>
+  </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>بستن پیام</value>
+  </data>
+  <data name="PauseDownload" xml:space="preserve">
+    <value>توقف دانلود</value>
+  </data>
+  <data name="ResumeDownload" xml:space="preserve">
+    <value>ادامه یا تلاش مجدد</value>
+  </data>
+  <data name="ShowInFolder" xml:space="preserve">
+    <value>نمایش در پوشه</value>
+  </data>
+  <data name="Progress" xml:space="preserve">
+    <value>پیشرفت دانلود</value>
+  </data>
+  <data name="TimeRemaining" xml:space="preserve">
+    <value>زمان باقی‌مانده</value>
+  </data>
+  <data name="FileReady" xml:space="preserve">
+    <value>فایل آماده است</value>
+  </data>
+  <data name="WaitingSlot" xml:space="preserve">
+    <value>منتظر آزاد شدن ظرفیت صف</value>
+  </data>
+  <data name="ResumeHelp" xml:space="preserve">
+    <value>هر زمان آماده بودید، ادامه دهید</value>
+  </data>
+  <data name="CheckConnection" xml:space="preserve">
+    <value>لینک و اتصال را بررسی کنید</value>
+  </data>
+  <data name="CheckingFile" xml:space="preserve">
+    <value>در حال بررسی فایل…</value>
+  </data>
+  <data name="Segments" xml:space="preserve">
+    <value>بخش‌های فایل</value>
+  </data>
+  <data name="SafeResume" xml:space="preserve">
+    <value>ادامهٔ امن پشتیبانی می‌شود</value>
+  </data>
+  <data name="ResumeUnconfirmed" xml:space="preserve">
+    <value>ادامهٔ امن هنوز تأیید نشده</value>
+  </data>
+  <data name="OpenFlux" xml:space="preserve">
+    <value>باز کردن Flux</value>
+  </data>
+  <data name="ExitFlux" xml:space="preserve">
+    <value>خروج کامل</value>
+  </data>
+  <data name="FileMissing" xml:space="preserve">
+    <value>فایل در مسیر ذخیره پیدا نشد.</value>
+  </data>
+  <data name="EngineInitFailed" xml:space="preserve">
+    <value>راه‌اندازی موتور دانلود ناموفق بود: </value>
+  </data>
+  <data name="BrowserTimeoutContinued" xml:space="preserve">
+    <value>زمان پاسخ تمام شد؛ دانلود در مرورگر ادامه یافت.</value>
+  </data>
+  <data name="ClipboardFailed" xml:space="preserve">
+    <value>خواندن کلیپ‌بورد ممکن نشد: </value>
+  </data>
+  <data name="BrowserTimeout" xml:space="preserve">
+    <value>زمان پاسخ به مرورگر تمام شد.</value>
+  </data>
+  <data name="BrowserTimeoutContinue" xml:space="preserve">
+    <value>زمان پاسخ تمام شد؛ دانلود در مرورگر ادامه می‌یابد.</value>
+  </data>
+  <data name="ExtensionMissing" xml:space="preserve">
+    <value>پوشهٔ افزونه پیدا نشد؛ پروژه را مجدداً بسازید.</value>
+  </data>
+  <data name="InvalidProxyMode" xml:space="preserve">
+    <value>نوع یا حالت پروکسی معتبر نیست.</value>
+  </data>
+  <data name="InvalidProxyHost" xml:space="preserve">
+    <value>نام میزبان یا IP پروکسی را بدون پیشوند http:// و بدون پورت وارد کنید.</value>
+  </data>
+  <data name="InvalidProxyPort" xml:space="preserve">
+    <value>پورت پروکسی باید بین ۱ تا ۶۵۵۳۵ باشد.</value>
+  </data>
+  <data name="ProxyUsernameRequired" xml:space="preserve">
+    <value>برای استفاده از رمز پروکسی، نام کاربری را هم وارد کنید.</value>
+  </data>
+  <data name="InvalidProxyUsername" xml:space="preserve">
+    <value>نام کاربری پروکسی معتبر نیست.</value>
+  </data>
+  <data name="SocksCredentialsTooLong" xml:space="preserve">
+    <value>نام کاربری و رمز SOCKS5 هر کدام حداکثر ۲۵۵ بایت هستند.</value>
+  </data>
+  <data name="EngineInUse" xml:space="preserve">
+    <value>یک نسخهٔ دیگر از برنامه در حال استفاده از فهرست دانلود است. ابتدا آن را ببندید.</value>
+  </data>
+  <data name="LegacyReadFailed" xml:space="preserve">
+    <value>خواندن اطلاعات قبلی برای انتقال به SQLite ناموفق بود؛ فایل قبلی دست‌نخورده باقی مانده است.</value>
+  </data>
+  <data name="InvalidSavedDownload" xml:space="preserve">
+    <value>اطلاعات دانلود ذخیره‌شده معتبر نیست.</value>
+  </data>
+  <data name="LegacyBackupWarning" xml:space="preserve">
+    <value>اطلاعات به SQLite منتقل شد؛ فایل قدیمی نیز همچنان در پوشهٔ داده باقی مانده است.</value>
+  </data>
+  <data name="InvalidConnections" xml:space="preserve">
+    <value>تعداد اتصال باید بین ۱ تا ۳۲ باشد.</value>
+  </data>
+  <data name="AbsoluteFolderRequired" xml:space="preserve">
+    <value>مسیر کامل پوشهٔ ذخیره را وارد کنید.</value>
+  </data>
+  <data name="CreateSaveFailed" xml:space="preserve">
+    <value>ذخیرهٔ دانلود در پایگاه داده ناموفق بود؛ دانلود آغاز نشد.</value>
+  </data>
+  <data name="QueueFailed" xml:space="preserve">
+    <value>خطا در مدیریت صف: </value>
+  </data>
+  <data name="RestartNotice" xml:space="preserve">
+    <value>برای حفظ صحت فایل، دانلود از ابتدا آغاز شد؛ فایل سرور تغییر کرده یا ادامهٔ امن پشتیبانی نمی‌شود.</value>
+  </data>
+  <data name="SingleConnectionNotice" xml:space="preserve">
+    <value>سرور دانلود چندبخشی را پشتیبانی نمی‌کند؛ دانلود با یک اتصال انجام می‌شود.</value>
+  </data>
+  <data name="UnsafeResumeNotice" xml:space="preserve">
+    <value>دانلود چندبخشی فعال است؛ ادامه پس از توقف به‌دلیل نبود شناسهٔ نسخهٔ فایل از ابتدا خواهد بود.</value>
+  </data>
+  <data name="ProxyAuthenticationFailed" xml:space="preserve">
+    <value>احراز هویت پروکسی ناموفق بود (HTTP 407). نام کاربری و رمز پروکسی را بررسی کنید.</value>
+  </data>
+  <data name="InvalidRange" xml:space="preserve">
+    <value>پاسخ Range سرور معتبر نیست؛ دانلود متوقف شد تا فایل آسیب نبیند.</value>
+  </data>
+  <data name="RangeChanged" xml:space="preserve">
+    <value>نسخهٔ فایل یا پاسخ Range سرور تغییر کرد. لینک را بررسی و دانلود را دوباره تلاش کنید.</value>
+  </data>
+  <data name="InvalidFullResponse" xml:space="preserve">
+    <value>سرور به درخواست دانلود کامل پاسخ معتبری نداد.</value>
+  </data>
+  <data name="InvalidResponseLength" xml:space="preserve">
+    <value>اندازهٔ پاسخ سرور با بخش درخواستی مطابقت ندارد.</value>
+  </data>
+  <data name="IdleTimeout" xml:space="preserve">
+    <value>ارتباط با سرور برای مدت طولانی بدون پاسخ ماند.</value>
+  </data>
+  <data name="NetworkReadFailed" xml:space="preserve">
+    <value>خواندن اطلاعات از شبکه قطع شد.</value>
+  </data>
+  <data name="PrematureDisconnect" xml:space="preserve">
+    <value>اتصال پیش از دریافت کامل فایل بسته شد.</value>
+  </data>
+  <data name="HeaderTimeout" xml:space="preserve">
+    <value>مهلت دریافت پاسخ سرور تمام شد.</value>
+  </data>
+  <data name="CheckpointFailed" xml:space="preserve">
+    <value>ذخیرهٔ وضعیت دانلود ناموفق بود: </value>
+  </data>
+  <data name="DownloadNotFound" xml:space="preserve">
+    <value>دانلود پیدا نشد.</value>
+  </data>
+  <data name="UnexpectedEncoding" xml:space="preserve">
+    <value>سرور برخلاف درخواست، فایل را به‌صورت فشردهٔ HTTP ارسال کرد؛ دانلود امن ممکن نیست.</value>
+  </data>
+  <data name="InvalidUrl" xml:space="preserve">
+    <value>یک لینک مستقیم معتبر با http یا https وارد کنید.</value>
+  </data>
+  <data name="InvalidProxy" xml:space="preserve">
+    <value>تنظیمات پروکسی معتبر نیست.</value>
+  </data>
+  <data name="InvalidLimits" xml:space="preserve">
+    <value>اتصال‌ها باید بین ۱ تا ۳۲ و دانلودهای هم‌زمان بین ۱ تا ۶ باشند.</value>
+  </data>
+  <data name="ActiveConnections"><value>{0} اتصال در حال انتقال</value></data>
+  <data name="CompletedCount"><value>{0} فایل تکمیل‌شده در فهرست</value></data>
+  <data name="Pagination"><value>{0} مورد · صفحهٔ {1} از {2}</value></data>
+  <data name="SegmentCount"><value>{0} بخش</value></data>
+  <data name="ProxyHostHelp"><value>آدرس را بدون پیشوند و پورت وارد کنید؛ مثال: 127.0.0.1 یا proxy.example.com.</value></data>
+  <data name="HttpError"><value>سرور خطای HTTP {0} برگرداند. لینک و دسترسی فایل را بررسی کنید.</value></data>
+  <data name="Persian"><value>فارسی</value></data>
+  <data name="English"><value>English</value></data>
+  <data name="InvalidLanguage"><value>زبان فارسی یا انگلیسی را انتخاب کنید.</value></data>
+  <data name="Boot"><value>Flux در حال آماده‌سازی…</value></data>
+  <data name="UiError"><value>خطایی در رابط رخ داد. برنامه را دوباره باز کنید.</value></data>
+  <data name="Reload"><value>بارگذاری مجدد</value></data>
+  <data name="AppTitle"><value>Flux · مدیریت دانلود</value></data>
+  <data name="DesktopEdition"><value>نسخهٔ دسکتاپ</value></data>
+  <data name="MissingSettings"><value>رکورد تنظیمات در پایگاه دادهٔ دانلود پیدا نشد.</value></data>
+  <data name="TrayTimeout"><value>مهلت راه‌اندازی ناحیهٔ اعلان به پایان رسید.</value></data>
+  <data name="TrayInitFailed"><value>راه‌اندازی ناحیهٔ اعلان ناموفق بود.</value></data>
+  <data name="TrayAddFailed"><value>افزودن آیکون کنار ساعت ناموفق بود.</value></data>
+  <data name="GeneralSettings"><value>عمومی</value></data>
+  <data name="SettingsTabs"><value>بخش‌های تنظیمات</value></data>
+  <data name="BrowserFileTypes"><value>نوع فایل‌ها</value></data>
+  <data name="BrowserFileTypesDescription"><value>فقط دانلودهای مرورگر با پسوندهای انتخاب‌شده به Flux پیشنهاد می‌شوند. سایر فایل‌ها در مرورگر دانلود می‌شوند.</value></data>
+  <data name="BrowserExtensions"><value>پسوندهای قابل تشخیص</value></data>
+  <data name="BrowserFileTypesHelp"><value>پسوندها را با ویرگول یا فاصله جدا کنید؛ مانند zip, pdf, mp4. برای غیرفعال کردن تشخیص مرورگر، فهرست را خالی بگذارید. تغییرات پس از ذخیره اعمال می‌شوند.</value></data>
+  <data name="RestoreDefaultTypes"><value>بازگرداندن پیش‌فرض</value></data>
+  <data name="InvalidBrowserFileTypes"><value>حداکثر ۱۲۸ پسوند معتبر شامل حروف و اعداد وارد کنید؛ مانند zip یا tar.gz.</value></data>
+  <data name="MinimalView"><value>نمای کوچک</value></data>
+  <data name="RestoreView"><value>نمای کامل</value></data>
+  <data name="NoActiveDownloads"><value>دانلودی در حال انجام نیست</value></data>
+  <data name="Scheduled" xml:space="preserve"><value>زمان‌بندی‌شده</value></data>
+  <data name="Scheduler" xml:space="preserve"><value>زمان‌بندی</value></data>
+  <data name="DownloadDetails" xml:space="preserve"><value>جزئیات دانلود</value></data>
+  <data name="EnableSchedule" xml:space="preserve"><value>زمان‌بندی این دانلود</value></data>
+  <data name="ScheduleDateTime" xml:space="preserve"><value>تاریخ و ساعت شروع</value></data>
+  <data name="SchedulerHelp" xml:space="preserve"><value>دانلود را در تاریخ و ساعت محلی انتخاب‌شده به‌طور خودکار آغاز کنید.</value></data>
+  <data name="SchedulerNotice" xml:space="preserve"><value>Flux باید در زمان انتخاب‌شده اجرا باشد؛ اجرای آن در کنار ساعت ویندوز کافی است.</value></data>
+  <data name="ScheduleDownload" xml:space="preserve"><value>زمان‌بندی دانلود</value></data>
+  <data name="EditSchedule" xml:space="preserve"><value>ویرایش زمان‌بندی</value></data>
+  <data name="SaveSchedule" xml:space="preserve"><value>ذخیرهٔ زمان‌بندی</value></data>
+  <data name="ScheduledFor" xml:space="preserve"><value>زمان شروع: {0}</value></data>
+  <data name="ScheduleDateRequired" xml:space="preserve"><value>یک تاریخ و ساعت معتبر در آینده انتخاب کنید.</value></data>
+  <data name="ScheduleDateInvalid" xml:space="preserve"><value>تاریخ یا ساعت محلی نامعتبر یا مبهم است.</value></data>
+  <data name="ScheduleMustBeFuture" xml:space="preserve"><value>زمان انتخاب‌شده باید در آینده باشد.</value></data>
+  <data name="ScheduleAlreadyStarted" xml:space="preserve"><value>دانلود شروع شده و زمان‌بندی آن دیگر قابل تغییر نیست.</value></data>
+  <data name="ScheduleQueueFailed" xml:space="preserve"><value>ثبت دانلود زمان‌بندی‌شده ناموفق بود: </value></data>
+  <data name="BatchAdd"><value>افزودن گروهی دانلود</value></data><data name="PasteLinks"><value>وارد کردن لینک‌ها</value></data><data name="ImportTextFile"><value>ورود فایل TXT</value></data><data name="DiscoverLinks"><value>یافتن فایل‌های صفحه</value></data><data name="FindLinks"><value>یافتن لینک‌ها</value></data><data name="PageUrl"><value>آدرس صفحه</value></data><data name="ImportTextFileHelp"><value>یک فایل TXT شامل یک یا چند لینک دانلود انتخاب کنید.</value></data><data name="AddSelected"><value>افزودن انتخاب‌شده‌ها</value></data><data name="NoValidLinks"><value>هیچ لینک معتبر HTTP یا HTTPS پیدا نشد.</value></data><data name="SequentialScheduled"><value>اجرای دانلودهای زمان‌بندی‌شده به‌ترتیب</value></data><data name="SequentialScheduledHelp"><value>دانلودهای زمان‌بندی‌شده در صف FIFO هستند و بعدی تنها پس از پایان قبلی شروع می‌شود.</value></data><data name="ParallelScheduledHelp"><value>دانلودهای زمان‌بندی‌شده می‌توانند هم‌زمان شروع شوند؛ محدودیت دانلود هم‌زمان اعمال می‌شود.</value></data>
+  <data name="Redownload" xml:space="preserve"><value>دانلود مجدد</value></data>
+  <data name="FileSize"><value>حجم فایل</value></data>
+  <data name="SizeLoading"><value>در حال بررسی…</value></data>
+  <data name="UseDownloadProxy"><value>استفاده از پروکسی اختصاصی برای دانلود</value></data>
+  <data name="DownloadProxyHelp"><value>در صورت غیرفعال بودن، از تنظیمات پروکسی اصلی استفاده می‌شود. در افزودن گروهی، این تنظیم برای همهٔ موارد انتخاب‌شده اعمال می‌شود.</value></data>
+  <data name="DownloadRetryCount"><value>تعداد تلاش مجدد دانلود</value></data>
+  <data name="DownloadRetryHelp"><value>تلاش مجدد پس از خطای موقت شبکه یا سرور (حداکثر ۲۰)؛ مقدار صفر آن را غیرفعال می‌کند.</value></data>
+  <data name="InvalidRetryCount"><value>تعداد تلاش مجدد باید بین صفر تا ۲۰ باشد.</value></data>
+  <data name="Retrying"><value>در حال تلاش مجدد</value></data>
+  <data name="LoadingDownloads"><value>در حال بارگذاری دانلودها…</value></data>
+  <data name="CancelAllSchedules"><value>لغو همهٔ زمان‌بندی‌ها</value></data>
+  <data name="ScheduleCancelled"><value>زمان‌بندی لغو شد</value></data>
+  <data name="ScheduleCancelledHelp"><value>لغو شد؛ این دانلود خودکار شروع نمی‌شود.</value></data>
+  <data name="Reschedule"><value>زمان‌بندی مجدد</value></data>
+  <data name="DownloadCompleteTitle"><value>دانلود تکمیل شد</value></data>
+  <data name="OpenFile"><value>باز کردن فایل</value></data>
+  <data name="MediaQuality"><value>کیفیت ویدیو / صدا</value></data>
+  <data name="BestVideoQuality"><value>بهترین کیفیت ویدیوی موجود</value></data>
+  <data name="AudioOnly"><value>فقط صدا</value></data>
+  <data name="CheckVideo"><value>بررسی ویدیو</value></data>
+  <data name="YouTubeQualityHelp"><value>کیفیت ویدیو یا صدای MP3 را انتخاب کنید. حجم ممکن است تا شروع دانلود مشخص نباشد. پس از تغییر پروکسی دوباره بررسی کنید.</value></data>
+  <data name="InvalidMediaChoice"><value>یک کیفیت معتبر یا MP3 انتخاب کنید.</value></data>
+  <data name="MediaToolsMissing"><value>اجزای دریافت ویدیو موجود نیستند؛ Flux را به‌روزرسانی یا دوباره نصب کنید.</value></data>
+  <data name="MediaDownloadFailed"><value>دریافت ویدیوی یوتیوب ناموفق بود. دسترسی، پروکسی و موجود بودن ویدیو را بررسی کنید.</value></data>
+  <data name="InvalidYouTubeUrl"><value>لینک یک ویدیوی یوتیوب، Shorts یا youtu.be را وارد کنید.</value></data>
+  <data name="YouTubePlayerUnsupported"><value>این نسخه از پخش‌کنندهٔ یوتیوب قابل پردازش نیست. Flux را به‌روزرسانی و دوباره تلاش کنید.</value></data>
+  <data name="YouTubeLoginRequired"><value>یوتیوب برای این درخواست نیاز به ورود یا تأیید دارد. اگر در مرورگر وارد حساب یوتیوب هستید از دکمه دانلود روی ویدیو استفاده کنید یا IP پروکسی/VPN را تغییر دهید.</value></data>
+  <data name="YouTubeNoStreams"><value>جریان صوت یا تصویر قابل دریافت و پشتیبانی‌شده‌ای یافت نشد.</value></data>
+  <data name="YouTubeLiveUnsupported"><value>دانلود پخش زندهٔ در حال اجرا پشتیبانی نمی‌شود.</value></data>
+  <data name="YouTubeEncryptedUnsupported"><value>دانلود جریان HLS رمزگذاری‌شده پشتیبانی نمی‌شود.</value></data>
+  <data name="MediaConversionFailed"><value>ترکیب یا تبدیل فایل‌های دریافت‌شده ناموفق بود.</value></data>
+  <data name="YouTubeCompatibilityFallback"><value>یوتیوب دریافت جریان انتخاب‌شده را محدود کرد. مسیر سازگار جایگزین بررسی می‌شود؛ کیفیت تصویر یا بیت‌ریت صدا ممکن است کمتر باشد.</value></data>
+  <data name="DownloadNetwork"><value>اینترنت / شبکهٔ دانلود</value></data>
+  <data name="NetworkAutoPrimary"><value>خودکار (اصلی)</value></data>
+  <data name="NetworkAutoHint"><value>اینترنت اصلی فعلی: {0}</value></data>
+  <data name="NetworkPrimaryBadge"><value>اصلی</value></data>
+  <data name="NetworkRefresh"><value>بروزرسانی شبکه‌ها</value></data>
+  <data name="NetworkChooseDropdown"><value>انتخاب شبکه‌ها ({0})</value></data>
+  <data name="NetworkSelectedSummary"><value>{0} شبکه انتخاب‌شده: {1}</value></data>
+  <data name="NetworkNoneAvailable"><value>هیچ اتصال فعالی شناسایی نشد؛ در حالت خودکار از مسیریابی پیش‌فرض ویندوز استفاده می‌شود.</value></data>
+  <data name="NetworkSingleHint"><value>این دانلود فقط از طریق {0} انجام می‌شود.</value></data>
+  <data name="NetworkMultiHint"><value>چند اینترنت فعال ({0} شبکه): بخش‌ها بر اساس سرعت تقسیم می‌شوند و با قطع یکی، دانلود روی بقیه ادامه می‌یابد.</value></data>
+  <data name="NetworkSingleSelectHint"><value>برای انتخاب یک اینترنت مشخص کلیک کنید یا روی خودکار (اصلی) بگذارید.</value></data>
+  <data name="NetworkMultiDisabledSingleAdapter"><value>انتخاب هم‌زمان چند اینترنت غیرفعال است: برای ترکیب سرعت حداقل ۲ شبکهٔ فعال لازم است.</value></data>
+  <data name="NetworkMultiDisabledYouTube"><value>انتخاب هم‌زمان چند اینترنت برای لینک‌های یوتیوب غیرفعال است (مسیر دریافت ویدیو تک‌شبکه است).</value></data>
+  <data name="NetworkMultiDisabledProxy"><value>انتخاب هم‌زمان چند اینترنت هنگام فعال بودن پروکسی غیرفعال است (ترافیک از پروکسی عبور می‌کند).</value></data>
+  <data name="NetworkMultiDisabledOneConnection"><value>انتخاب چند اینترنت با ۱ اتصال غیرفعال است. برای ترکیب شبکه‌ها تعداد اتصال را ۲ یا بیشتر انتخاب کنید.</value></data>
+  <data name="NetworkMultiDisabledNoRange"><value>انتخاب هم‌زمان چند اینترنت غیرفعال است: این سرور از دانلود چندتکه (Range) پشتیبانی نمی‌کند.</value></data>
+  <data name="ThemeMode"><value>تم ظاهری</value></data>
+  <data name="ThemeSystem"><value>هماهنگ با سیستم</value></data>
+  <data name="ThemeDark"><value>تاریک (Dark)</value></data>
+  <data name="ThemeLight"><value>روشن (Light)</value></data>
+  <data name="InvalidTheme"><value>حالت سیستم، تاریک یا روشن را انتخاب کنید.</value></data>
+  <data name="StartNow"><value>شروع فوری</value></data>
+  <data name="TemporaryFolder"><value>مسیر موقت (تا پیش از اتمام دانلود)</value></data>
+  <data name="TempFolderPlaceholder"><value>پیش‌فرض (.flux-partials داخل پوشهٔ مقصد)</value></data>
+  <data name="TempFolderHelp"><value>فایل‌های در حال دانلود و ترکیب ویدیوها تا تکمیل ۱۰۰٪ در این پوشه می‌مانند و سپس به پوشهٔ مقصد منتقل می‌شوند (مناسب زمانی که درایو C فضای کمی دارد). خالی یعنی حالت پیش‌فرض.</value></data>
+  <data name="UseDefaultFolder"><value>حالت پیش‌فرض</value></data>
+  <data name="AbsoluteTempFolderRequired"><value>مسیر کامل پوشهٔ موقت را وارد کنید یا برای استفاده از حالت پیش‌فرض آن را خالی بگذارید.</value></data>
+  <data name="GenericLiveUnsupported"><value>دانلود پخش زنده پشتیبانی نمی‌شود.</value></data>
+  <data name="GenericEncryptedUnsupported"><value>جریان‌های ویدیویی دارای قفل DRM یا رمزگذاری پشتیبانی‌نشده قابل دانلود نیستند.</value></data>
+  <data name="GenericMediaFailed"><value>جریان ویدیو یا صدای قابل دانلودی برای این رسانه یافت نشد.</value></data>
+  <data name="MediaInspectFailed"><value>بررسی کیفیت‌های ویدیو ناموفق بود: {0}</value></data>
+  <data name="NetworkMultiDisabledMedia"><value>انتخاب هم‌زمان چند اینترنت برای استریم‌های چندتکه یا تبدیل به MP3 غیرفعال است (مسیر دریافت رسانه تک‌شبکه است).</value></data>
+  <data name="ResetConnections"><value>بازنشانی</value></data>
+  <data name="RecommendedConnectionsHelp"><value>پیشنهادی سیستم: {0} (حداکثر {1})</value></data>
+  <data name="DefaultValueHelp"><value>پیش‌فرض: {0} (حداکثر {1})</value></data>
+</root>

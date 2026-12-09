@@ -1,0 +1,572 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="YourDownloads" xml:space="preserve">
+    <value>Your downloads</value>
+  </data>
+  <data name="Downloads" xml:space="preserve">
+    <value>Downloads</value>
+  </data>
+  <data name="DownloadFolder" xml:space="preserve">
+    <value>Download folder</value>
+  </data>
+  <data name="UnlimitedSpeed" xml:space="preserve">
+    <value>Speed without limits</value>
+  </data>
+  <data name="EngineDescription" xml:space="preserve">
+    <value>Parallel downloads that adapt to your connection.</value>
+  </data>
+  <data name="EngineReady" xml:space="preserve">
+    <value>Download engine ready</value>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>Version 1.1</value>
+  </data>
+  <data name="Workspace" xml:space="preserve">
+    <value>Personal workspace</value>
+  </data>
+  <data name="Manager" xml:space="preserve">
+    <value>Download manager</value>
+  </data>
+  <data name="Transferring" xml:space="preserve">
+    <value>Transferring</value>
+  </data>
+  <data name="Ready" xml:space="preserve">
+    <value>Ready to start</value>
+  </data>
+  <data name="Capacity" xml:space="preserve">
+    <value>At full capacity</value>
+  </data>
+  <data name="Headline" xml:space="preserve">
+    <value>Download at full speed</value>
+  </data>
+  <data name="Subtitle" xml:space="preserve">
+    <value>Add your files. Flux takes care of the rest.</value>
+  </data>
+  <data name="NewDownload" xml:space="preserve">
+    <value>New download</value>
+  </data>
+  <data name="Statistics" xml:space="preserve">
+    <value>Download statistics</value>
+  </data>
+  <data name="Speed" xml:space="preserve">
+    <value>Current speed</value>
+  </data>
+  <data name="NoSpeedLimit" xml:space="preserve">
+    <value>No speed limit</value>
+  </data>
+  <data name="ActiveDownloads" xml:space="preserve">
+    <value>Active downloads</value>
+  </data>
+  <data name="Files" xml:space="preserve">
+    <value>files</value>
+  </data>
+  <data name="Parallel" xml:space="preserve">
+    <value>Parallel</value>
+  </data>
+  <data name="Received" xml:space="preserve">
+    <value>Received</value>
+  </data>
+  <data name="PauseAll" xml:space="preserve">
+    <value>Pause all</value>
+  </data>
+  <data name="ResumeAll" xml:space="preserve">
+    <value>Resume all</value>
+  </data>
+  <data name="SearchLabel" xml:space="preserve">
+    <value>Search downloads</value>
+  </data>
+  <data name="SearchPlaceholder" xml:space="preserve">
+    <value>Search files…</value>
+  </data>
+  <data name="FirstDownload" xml:space="preserve">
+    <value>Start your first download</value>
+  </data>
+  <data name="EmptyView" xml:space="preserve">
+    <value>No files in this view</value>
+  </data>
+  <data name="FirstDownloadHelp" xml:space="preserve">
+    <value>Add a direct link to download with parallel connections.</value>
+  </data>
+  <data name="EmptyViewHelp" xml:space="preserve">
+    <value>Change your filter or search.</value>
+  </data>
+  <data name="AddLink" xml:space="preserve">
+    <value>Add download link</value>
+  </data>
+  <data name="ItemsPerPage" xml:space="preserve">
+    <value>Items per page</value>
+  </data>
+  <data name="ShowCount" xml:space="preserve">
+    <value>Show</value>
+  </data>
+  <data name="All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Previous" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Footer" xml:space="preserve">
+    <value>Reliable downloads. Easy resume.</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="AddTitle" xml:space="preserve">
+    <value>Add a download link</value>
+  </data>
+  <data name="BrowserDownload" xml:space="preserve">
+    <value>Browser download</value>
+  </data>
+  <data name="DirectLinkHelp" xml:space="preserve">
+    <value>Enter a direct file URL.</value>
+  </data>
+  <data name="BrowserHelp" xml:space="preserve">
+    <value>Choose Start download to use Flux, or cancel to continue in your browser.</value>
+  </data>
+  <data name="FileUrl" xml:space="preserve">
+    <value>File URL</value>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>Paste from clipboard</value>
+  </data>
+  <data name="FileName" xml:space="preserve">
+    <value>File name</value>
+  </data>
+  <data name="Editable" xml:space="preserve">
+    <value>Editable</value>
+  </data>
+  <data name="OriginalName" xml:space="preserve">
+    <value>The original file name will be used</value>
+  </data>
+  <data name="SaveFolder" xml:space="preserve">
+    <value>Save folder</value>
+  </data>
+  <data name="ChooseFolder" xml:space="preserve">
+    <value>Choose folder</value>
+  </data>
+  <data name="OneDownloadFolder" xml:space="preserve">
+    <value>This folder applies to this download only.</value>
+  </data>
+  <data name="ParallelConnections" xml:space="preserve">
+    <value>Parallel connections</value>
+  </data>
+  <data name="MaxConnections" xml:space="preserve">
+    <value>Up to 32</value>
+  </data>
+  <data name="ConnectionsHelp" xml:space="preserve">
+    <value>More connections may reduce per-connection limits. Speed depends on your network and the server.</value>
+  </data>
+  <data name="Adding" xml:space="preserve">
+    <value>Adding…</value>
+  </data>
+  <data name="StartDownload" xml:space="preserve">
+    <value>Start download</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ContinueBrowser" xml:space="preserve">
+    <value>Continue in browser</value>
+  </data>
+  <data name="DownloadSettings" xml:space="preserve">
+    <value>Download settings</value>
+  </data>
+  <data name="SettingsHelp" xml:space="preserve">
+    <value>Customize your connection and storage.</value>
+  </data>
+  <data name="FolderHelp" xml:space="preserve">
+    <value>Folder changes apply to new downloads only.</value>
+  </data>
+  <data name="ConnectionsPerDownload" xml:space="preserve">
+    <value>Connections per download</value>
+  </data>
+  <data name="SimultaneousDownloads" xml:space="preserve">
+    <value>Simultaneous downloads</value>
+  </data>
+  <data name="Proxy" xml:space="preserve">
+    <value>Proxy</value>
+  </data>
+  <data name="ConnectionMode" xml:space="preserve">
+    <value>Connection mode</value>
+  </data>
+  <data name="DirectMode" xml:space="preserve">
+    <value>Direct connection (no proxy)</value>
+  </data>
+  <data name="SystemMode" xml:space="preserve">
+    <value>Use system proxy</value>
+  </data>
+  <data name="ManualMode" xml:space="preserve">
+    <value>Manual proxy</value>
+  </data>
+  <data name="SystemProxyHelp" xml:space="preserve">
+    <value>Use the system network settings; no address is required.</value>
+  </data>
+  <data name="DirectProxyHelp" xml:space="preserve">
+    <value>Downloads bypass application and system proxies.</value>
+  </data>
+  <data name="ProxyType" xml:space="preserve">
+    <value>Proxy type</value>
+  </data>
+  <data name="Port" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="ProxyHost" xml:space="preserve">
+    <value>Host name or IP</value>
+  </data>
+  <data name="Username" xml:space="preserve">
+    <value>User name</value>
+  </data>
+  <data name="Optional" xml:space="preserve">
+    <value>Optional</value>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="SecurePassword" xml:space="preserve">
+    <value>Passwords are stored in Windows secure storage.</value>
+  </data>
+  <data name="ProxyChangeHelp" xml:space="preserve">
+    <value>Proxy changes apply to new and resumed downloads. Active downloads keep their existing connection.</value>
+  </data>
+  <data name="BrowserIntegration" xml:space="preserve">
+    <value>Browser integration</value>
+  </data>
+  <data name="ExtensionHelp" xml:space="preserve">
+    <value>In Chrome or Edge, open Extensions, enable Developer mode and use Load unpacked to select the extension folder.</value>
+  </data>
+  <data name="OpenExtensionFolder" xml:space="preserve">
+    <value>Open extension folder</value>
+  </data>
+  <data name="BridgeReady" xml:space="preserve">
+    <value>Browser bridge ready.</value>
+  </data>
+  <data name="BridgeMissing" xml:space="preserve">
+    <value>Browser bridge missing. Run the application from its complete output folder.</value>
+  </data>
+  <data name="Saving" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="SaveSettings" xml:space="preserve">
+    <value>Save settings</value>
+  </data>
+  <data name="RemoveTitle" xml:space="preserve">
+    <value>Remove from history?</value>
+  </data>
+  <data name="RemoveCompletedHelp" xml:space="preserve">
+    <value>The downloaded file will remain in its folder.</value>
+  </data>
+  <data name="RemovePartialHelp" xml:space="preserve">
+    <value>The download will stop and its partial data will be removed.</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Remove from history</value>
+  </data>
+  <data name="AlsoDeleteFile" xml:space="preserve">
+    <value>Also delete downloaded file from folder</value>
+  </data>
+  <data name="RemoveHistoryAndFile" xml:space="preserve">
+    <value>Delete history &amp; file</value>
+  </data>
+  <data name="RemoveAll" xml:space="preserve">
+    <value>Remove all</value>
+  </data>
+  <data name="RemoveAllTitle" xml:space="preserve">
+    <value>Remove all from history?</value>
+  </data>
+  <data name="RemoveAllHelp" xml:space="preserve">
+    <value>All downloads will be removed from the list; completed files remain in their folders.</value>
+  </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>Dismiss message</value>
+  </data>
+  <data name="PauseDownload" xml:space="preserve">
+    <value>Pause download</value>
+  </data>
+  <data name="ResumeDownload" xml:space="preserve">
+    <value>Resume or retry</value>
+  </data>
+  <data name="ShowInFolder" xml:space="preserve">
+    <value>Show in folder</value>
+  </data>
+  <data name="Progress" xml:space="preserve">
+    <value>Download progress</value>
+  </data>
+  <data name="TimeRemaining" xml:space="preserve">
+    <value>Time remaining</value>
+  </data>
+  <data name="FileReady" xml:space="preserve">
+    <value>File is ready</value>
+  </data>
+  <data name="WaitingSlot" xml:space="preserve">
+    <value>Waiting for a download slot</value>
+  </data>
+  <data name="ResumeHelp" xml:space="preserve">
+    <value>Resume when ready</value>
+  </data>
+  <data name="CheckConnection" xml:space="preserve">
+    <value>Check the link and connection</value>
+  </data>
+  <data name="CheckingFile" xml:space="preserve">
+    <value>Checking file…</value>
+  </data>
+  <data name="Segments" xml:space="preserve">
+    <value>File segments</value>
+  </data>
+  <data name="SafeResume" xml:space="preserve">
+    <value>Safe resume supported</value>
+  </data>
+  <data name="ResumeUnconfirmed" xml:space="preserve">
+    <value>Safe resume not yet confirmed</value>
+  </data>
+  <data name="OpenFlux" xml:space="preserve">
+    <value>Open Flux</value>
+  </data>
+  <data name="ExitFlux" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="FileMissing" xml:space="preserve">
+    <value>The file was not found in its save folder.</value>
+  </data>
+  <data name="EngineInitFailed" xml:space="preserve">
+    <value>Could not initialize the download engine: </value>
+  </data>
+  <data name="BrowserTimeoutContinued" xml:space="preserve">
+    <value>The request timed out; the download continued in the browser.</value>
+  </data>
+  <data name="ClipboardFailed" xml:space="preserve">
+    <value>Could not read the clipboard: </value>
+  </data>
+  <data name="BrowserTimeout" xml:space="preserve">
+    <value>The browser request timed out.</value>
+  </data>
+  <data name="BrowserTimeoutContinue" xml:space="preserve">
+    <value>The request timed out; the download will continue in the browser.</value>
+  </data>
+  <data name="ExtensionMissing" xml:space="preserve">
+    <value>The extension folder was not found. Rebuild the project.</value>
+  </data>
+  <data name="InvalidProxyMode" xml:space="preserve">
+    <value>The proxy type or mode is invalid.</value>
+  </data>
+  <data name="InvalidProxyHost" xml:space="preserve">
+    <value>Enter the proxy host name or IP without a URL scheme or port.</value>
+  </data>
+  <data name="InvalidProxyPort" xml:space="preserve">
+    <value>The proxy port must be between 1 and 65535.</value>
+  </data>
+  <data name="ProxyUsernameRequired" xml:space="preserve">
+    <value>A user name is required when using a proxy password.</value>
+  </data>
+  <data name="InvalidProxyUsername" xml:space="preserve">
+    <value>The proxy user name is invalid.</value>
+  </data>
+  <data name="SocksCredentialsTooLong" xml:space="preserve">
+    <value>SOCKS5 user names and passwords must each be at most 255 bytes.</value>
+  </data>
+  <data name="EngineInUse" xml:space="preserve">
+    <value>Another instance is using the download history. Close it first.</value>
+  </data>
+  <data name="LegacyReadFailed" xml:space="preserve">
+    <value>Could not read the legacy data for SQLite migration. The original file was preserved.</value>
+  </data>
+  <data name="InvalidSavedDownload" xml:space="preserve">
+    <value>The stored download data is invalid.</value>
+  </data>
+  <data name="LegacyBackupWarning" xml:space="preserve">
+    <value>Data was migrated to SQLite. The legacy file remains in the data folder.</value>
+  </data>
+  <data name="InvalidConnections" xml:space="preserve">
+    <value>The number of connections must be between 1 and 32.</value>
+  </data>
+  <data name="AbsoluteFolderRequired" xml:space="preserve">
+    <value>Enter an absolute path for the save folder.</value>
+  </data>
+  <data name="CreateSaveFailed" xml:space="preserve">
+    <value>The download could not be saved to the database and was not started.</value>
+  </data>
+  <data name="QueueFailed" xml:space="preserve">
+    <value>Could not manage the download queue: </value>
+  </data>
+  <data name="RestartNotice" xml:space="preserve">
+    <value>The download restarted to preserve file integrity because the server file changed or safe resume is unsupported.</value>
+  </data>
+  <data name="SingleConnectionNotice" xml:space="preserve">
+    <value>The server does not support parallel downloads. A single connection will be used.</value>
+  </data>
+  <data name="UnsafeResumeNotice" xml:space="preserve">
+    <value>Parallel downloading is enabled, but resuming will restart the file because the server provides no file version identifier.</value>
+  </data>
+  <data name="ProxyAuthenticationFailed" xml:space="preserve">
+    <value>Proxy authentication failed (HTTP 407). Check the proxy user name and password.</value>
+  </data>
+  <data name="InvalidRange" xml:space="preserve">
+    <value>The server returned an invalid Range response. The download stopped to prevent file corruption.</value>
+  </data>
+  <data name="RangeChanged" xml:space="preserve">
+    <value>The file version or server Range response changed. Check the link and retry.</value>
+  </data>
+  <data name="InvalidFullResponse" xml:space="preserve">
+    <value>The server did not return a valid response for the complete file.</value>
+  </data>
+  <data name="InvalidResponseLength" xml:space="preserve">
+    <value>The response length does not match the requested segment.</value>
+  </data>
+  <data name="IdleTimeout" xml:space="preserve">
+    <value>The server connection was idle for too long.</value>
+  </data>
+  <data name="NetworkReadFailed" xml:space="preserve">
+    <value>Reading data from the network was interrupted.</value>
+  </data>
+  <data name="PrematureDisconnect" xml:space="preserve">
+    <value>The connection closed before the complete file was received.</value>
+  </data>
+  <data name="HeaderTimeout" xml:space="preserve">
+    <value>The server response timed out.</value>
+  </data>
+  <data name="CheckpointFailed" xml:space="preserve">
+    <value>Could not save download progress: </value>
+  </data>
+  <data name="DownloadNotFound" xml:space="preserve">
+    <value>The download was not found.</value>
+  </data>
+  <data name="UnexpectedEncoding" xml:space="preserve">
+    <value>The server sent HTTP-compressed content despite the request. A safe download is not possible.</value>
+  </data>
+  <data name="InvalidUrl" xml:space="preserve">
+    <value>Enter a valid direct HTTP or HTTPS link.</value>
+  </data>
+  <data name="InvalidProxy" xml:space="preserve">
+    <value>The proxy settings are invalid.</value>
+  </data>
+  <data name="InvalidLimits" xml:space="preserve">
+    <value>Connections must be between 1 and 32, and simultaneous downloads between 1 and 6.</value>
+  </data>
+  <data name="ActiveConnections"><value>{0} connections transferring</value></data>
+  <data name="CompletedCount"><value>{0} completed files in history</value></data>
+  <data name="Pagination"><value>{0} items · Page {1} of {2}</value></data>
+  <data name="SegmentCount"><value>{0} segments</value></data>
+  <data name="ProxyHostHelp"><value>Enter a host without a scheme or port, for example 127.0.0.1 or proxy.example.com.</value></data>
+  <data name="HttpError"><value>The server returned HTTP {0}. Check the file link and access.</value></data>
+  <data name="Persian"><value>فارسی</value></data>
+  <data name="English"><value>English</value></data>
+  <data name="InvalidLanguage"><value>Select Persian or English.</value></data>
+  <data name="Boot"><value>Preparing Flux…</value></data>
+  <data name="UiError"><value>An interface error occurred. Reopen the application.</value></data>
+  <data name="Reload"><value>Reload</value></data>
+  <data name="AppTitle"><value>Flux · Download Manager</value></data>
+  <data name="DesktopEdition"><value>DESKTOP EDITION</value></data>
+  <data name="MissingSettings"><value>The download database is missing its settings record.</value></data>
+  <data name="TrayTimeout"><value>The notification area timed out during initialization.</value></data>
+  <data name="TrayInitFailed"><value>The notification area could not be initialized.</value></data>
+  <data name="TrayAddFailed"><value>The notification icon could not be added.</value></data>
+  <data name="GeneralSettings"><value>General</value></data>
+  <data name="SettingsTabs"><value>Settings sections</value></data>
+  <data name="BrowserFileTypes"><value>File types</value></data>
+  <data name="BrowserFileTypesDescription"><value>Only matching browser downloads are offered to Flux. Other files stay in the browser.</value></data>
+  <data name="BrowserExtensions"><value>Detected extensions</value></data>
+  <data name="BrowserFileTypesHelp"><value>Separate extensions with commas or spaces, for example: zip, pdf, mp4. Leave empty to disable browser detection. Changes apply after saving.</value></data>
+  <data name="RestoreDefaultTypes"><value>Restore defaults</value></data>
+  <data name="InvalidBrowserFileTypes"><value>Enter up to 128 valid file extensions, using letters and numbers, such as zip or tar.gz.</value></data>
+  <data name="MinimalView"><value>Compact view</value></data>
+  <data name="RestoreView"><value>Full view</value></data>
+  <data name="NoActiveDownloads"><value>No active downloads</value></data>
+  <data name="Scheduled" xml:space="preserve"><value>Scheduled</value></data>
+  <data name="Scheduler" xml:space="preserve"><value>Scheduler</value></data>
+  <data name="DownloadDetails" xml:space="preserve"><value>Download details</value></data>
+  <data name="EnableSchedule" xml:space="preserve"><value>Schedule this download</value></data>
+  <data name="ScheduleDateTime" xml:space="preserve"><value>Start date and time</value></data>
+  <data name="SchedulerHelp" xml:space="preserve"><value>Start this download automatically at a specific local date and time.</value></data>
+  <data name="SchedulerNotice" xml:space="preserve"><value>Flux must be running (including in the system tray) at the scheduled time.</value></data>
+  <data name="ScheduleDownload" xml:space="preserve"><value>Schedule download</value></data>
+  <data name="EditSchedule" xml:space="preserve"><value>Edit schedule</value></data>
+  <data name="SaveSchedule" xml:space="preserve"><value>Save schedule</value></data>
+  <data name="ScheduledFor" xml:space="preserve"><value>Scheduled for {0}</value></data>
+  <data name="ScheduleDateRequired" xml:space="preserve"><value>Choose a valid future date and time.</value></data>
+  <data name="ScheduleDateInvalid" xml:space="preserve"><value>This local date and time is invalid or ambiguous.</value></data>
+  <data name="ScheduleMustBeFuture" xml:space="preserve"><value>The scheduled time must be in the future.</value></data>
+  <data name="ScheduleAlreadyStarted" xml:space="preserve"><value>This download has already started and its schedule can no longer be changed.</value></data>
+  <data name="ScheduleQueueFailed" xml:space="preserve"><value>Could not register the scheduled download: </value></data>
+  <data name="BatchAdd"><value>Add multiple downloads</value></data><data name="PasteLinks"><value>Paste links</value></data><data name="ImportTextFile"><value>Import TXT file</value></data><data name="DiscoverLinks"><value>Find files on page</value></data><data name="FindLinks"><value>Find links</value></data><data name="PageUrl"><value>Page URL</value></data><data name="ImportTextFileHelp"><value>Select a TXT file containing one or more download links.</value></data><data name="AddSelected"><value>Add selected</value></data><data name="NoValidLinks"><value>No valid HTTP or HTTPS links were found.</value></data><data name="SequentialScheduled"><value>Run scheduled downloads one at a time</value></data><data name="SequentialScheduledHelp"><value>Scheduled downloads use a FIFO queue; the next starts only after the previous one finishes.</value></data><data name="ParallelScheduledHelp"><value>Scheduled downloads may start together, subject to the simultaneous-download limit.</value></data>
+  <data name="Redownload" xml:space="preserve"><value>Download again</value></data>
+  <data name="FileSize"><value>File size</value></data>
+  <data name="SizeLoading"><value>Checking…</value></data>
+  <data name="UseDownloadProxy"><value>Use a proxy for this download</value></data>
+  <data name="DownloadProxyHelp"><value>When disabled, the main proxy settings are used. For a batch, this applies to every selected download.</value></data>
+  <data name="DownloadRetryCount"><value>Download retry attempts</value></data>
+  <data name="DownloadRetryHelp"><value>Retries after temporary network or server errors (Max 20); 0 disables retries.</value></data>
+  <data name="InvalidRetryCount"><value>Retry attempts must be between 0 and 20.</value></data>
+  <data name="Retrying"><value>Retrying</value></data>
+  <data name="LoadingDownloads"><value>Loading downloads…</value></data>
+  <data name="CancelAllSchedules"><value>Cancel all schedules</value></data>
+  <data name="ScheduleCancelled"><value>Schedule cancelled</value></data>
+  <data name="ScheduleCancelledHelp"><value>Cancelled; this download will not start automatically.</value></data>
+  <data name="Reschedule"><value>Schedule again</value></data>
+  <data name="DownloadCompleteTitle"><value>Download complete</value></data>
+  <data name="OpenFile"><value>Open file</value></data>
+  <data name="MediaQuality"><value>Video quality / audio</value></data>
+  <data name="BestVideoQuality"><value>Best available video</value></data>
+  <data name="AudioOnly"><value>Audio only</value></data>
+  <data name="CheckVideo"><value>Check video</value></data>
+  <data name="YouTubeQualityHelp"><value>Choose video quality or MP3 audio. Size may be unknown until downloading. Check again after changing the proxy.</value></data>
+  <data name="InvalidMediaChoice"><value>Select a valid video quality or MP3.</value></data>
+  <data name="MediaToolsMissing"><value>Video components are unavailable. Update or reinstall Flux.</value></data>
+  <data name="MediaDownloadFailed"><value>Could not retrieve the YouTube media. Check access, proxy settings, and video availability.</value></data>
+  <data name="InvalidYouTubeUrl"><value>Enter a YouTube video link (watch, Shorts, or youtu.be).</value></data>
+  <data name="YouTubePlayerUnsupported"><value>This YouTube player version could not be processed. Update Flux and try again.</value></data>
+  <data name="YouTubeLoginRequired"><value>YouTube blocked this request or requires sign-in. If you are logged in on YouTube in your browser, use the Download button on the video player, or switch proxy/VPN IP.</value></data>
+  <data name="YouTubeNoStreams"><value>No supported downloadable audio/video streams are available.</value></data>
+  <data name="YouTubeLiveUnsupported"><value>Downloading an ongoing live broadcast is not supported.</value></data>
+  <data name="YouTubeEncryptedUnsupported"><value>Encrypted HLS streams are not supported.</value></data>
+  <data name="MediaConversionFailed"><value>Combining or converting the downloaded media failed.</value></data>
+  <data name="YouTubeCompatibilityFallback"><value>YouTube restricted the selected streams. A compatible alternative is being tried; video quality or audio bitrate may be lower.</value></data>
+  <data name="DownloadNetwork"><value>Download network</value></data>
+  <data name="NetworkAutoPrimary"><value>Auto (Primary)</value></data>
+  <data name="NetworkAutoHint"><value>Primary now: {0}</value></data>
+  <data name="NetworkPrimaryBadge"><value>Primary</value></data>
+  <data name="NetworkRefresh"><value>Refresh networks</value></data>
+  <data name="NetworkChooseDropdown"><value>Select networks ({0})</value></data>
+  <data name="NetworkSelectedSummary"><value>{0} selected: {1}</value></data>
+  <data name="NetworkNoneAvailable"><value>No active internet adapters detected. Auto uses Windows default routing.</value></data>
+  <data name="NetworkSingleHint"><value>Pinned strictly to {0}.</value></data>
+  <data name="NetworkMultiHint"><value>Multi-internet ({0}): shares segments by speed with automatic failover if one drops.</value></data>
+  <data name="NetworkSingleSelectHint"><value>Click an adapter to pin this download, or use Auto (Primary).</value></data>
+  <data name="NetworkMultiDisabledSingleAdapter"><value>Multi-internet disabled: connect at least 2 active networks to combine speeds.</value></data>
+  <data name="NetworkMultiDisabledYouTube"><value>Multi-internet disabled for YouTube links (single-route media pipeline).</value></data>
+  <data name="NetworkMultiDisabledProxy"><value>Multi-internet disabled while a proxy is active; traffic routes through the proxy.</value></data>
+  <data name="NetworkMultiDisabledOneConnection"><value>Multi-internet disabled with 1 connection. Choose 2+ connections to combine networks.</value></data>
+  <data name="NetworkMultiDisabledNoRange"><value>Multi-internet disabled: this server does not support segmented range downloads.</value></data>
+  <data name="ThemeMode"><value>Theme</value></data>
+  <data name="ThemeSystem"><value>System default</value></data>
+  <data name="ThemeDark"><value>Dark</value></data>
+  <data name="ThemeLight"><value>Light</value></data>
+  <data name="InvalidTheme"><value>Select System, Dark, or Light theme.</value></data>
+  <data name="StartNow"><value>Start now</value></data>
+  <data name="TemporaryFolder"><value>Temporary folder (before completion)</value></data>
+  <data name="TempFolderPlaceholder"><value>Default (.flux-partials inside destination)</value></data>
+  <data name="TempFolderHelp"><value>Incomplete downloads and media merges stay here until 100% done, then move to the destination folder (helpful when drive C: has limited space). Empty uses default.</value></data>
+  <data name="UseDefaultFolder"><value>Use default</value></data>
+  <data name="AbsoluteTempFolderRequired"><value>Enter a full path for the temporary folder, or leave it empty for default.</value></data>
+  <data name="GenericLiveUnsupported"><value>Live streams cannot be downloaded.</value></data>
+  <data name="GenericEncryptedUnsupported"><value>DRM or unsupported encrypted video streams cannot be downloaded.</value></data>
+  <data name="GenericMediaFailed"><value>No downloadable video or audio stream was found for this media.</value></data>
+  <data name="MediaInspectFailed"><value>Could not inspect video qualities: {0}</value></data>
+  <data name="NetworkMultiDisabledMedia"><value>Multi-internet selection is disabled for streaming playlists or MP3 conversion (single-route media pipeline).</value></data>
+  <data name="ResetConnections"><value>Reset</value></data>
+  <data name="RecommendedConnectionsHelp"><value>System recommended: {0} (Max {1})</value></data>
+  <data name="DefaultValueHelp"><value>Default: {0} (Max {1})</value></data>
+</root>

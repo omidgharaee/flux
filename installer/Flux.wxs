@@ -1,0 +1,54 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Flux Download Manager" Manufacturer="Omid Gharaee" Version="$(var.ProductVersion)" UpgradeCode="{C28FCF23-9B65-4DBE-BA08-AC8B9E432FAB}" Scope="perUser">
+    <SummaryInformation Description="Flux Download Manager setup" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Flux is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="FluxIcon" SourceFile="$(var.PublishDir)\appicon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="FluxIcon" />
+    <CustomAction Id="LaunchFluxAfterInstall" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]DownloadManager.App.exe&quot;" Execute="immediate" Return="asyncNoWait" />
+    <InstallExecuteSequence><Custom Action="LaunchFluxAfterInstall" After="InstallFinalize" Condition="NOT Installed AND NOT REMOVE" /></InstallExecuteSequence>
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.InstallerDir)\dialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.InstallerDir)\banner.bmp" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="Flux Download Manager" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="FluxMenuFolder" Name="Flux Download Manager" />
+    </StandardDirectory>
+    <DirectoryRef Id="FluxMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="*">
+        <Shortcut Id="FluxShortcut" Name="Flux Download Manager" Target="[INSTALLFOLDER]DownloadManager.App.exe" WorkingDirectory="INSTALLFOLDER" Icon="FluxIcon" />
+        <RemoveFolder Id="RemoveFluxMenu" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\FluxDownloadManager" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="*">
+        <Shortcut Id="FluxDesktopShortcut" Name="Flux Download Manager" Target="[INSTALLFOLDER]DownloadManager.App.exe" WorkingDirectory="INSTALLFOLDER" Icon="FluxIcon" />
+        <RegistryValue Root="HKCU" Key="Software\FluxDownloadManager" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="StartWithWindows" Guid="{F7215C06-A49F-4FC6-BC79-71B23FE67892}">
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Flux Download Manager" Type="string" Value="&quot;[INSTALLFOLDER]DownloadManager.App.exe&quot; --startup" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Main" Title="Flux Download Manager">
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+      <ComponentRef Id="StartWithWindows" />
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <Dialog Id="FluxUpgradeNotice" Width="370" Height="150" Title="[ProductName] Setup">
+        <Control Id="Title" Type="Text" X="20" Y="18" Width="330" Height="20" Text="{\WixUI_Font_Title}Update Flux" />
+        <Control Id="Message" Type="Text" X="20" Y="48" Width="330" Height="40" Text="Flux is already installed. Setup will update or reinstall it with version [ProductVersion]." />
+        <Control Id="Continue" Type="PushButton" X="235" Y="115" Width="56" Height="17" Default="yes" Text="Continue"><Publish Event="EndDialog" Value="Return" /></Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="115" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" /></Control>
+      </Dialog>
+    </UI>
+    <InstallUISequence><Show Dialog="FluxUpgradeNotice" After="FindRelatedProducts" Condition="WIX_UPGRADE_DETECTED" /></InstallUISequence>
+  </Package>
+  <Fragment><ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER"><Files Include="$(var.PublishDir)\**" /></ComponentGroup></Fragment>
+</Wix>

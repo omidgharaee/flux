@@ -1,0 +1,6 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <Bundle Name="Flux Download Manager" Manufacturer="Omid Gharaee" Version="$(var.ProductVersion)" UpgradeCode="{D3CA57D0-9B8C-4BB3-BE9A-B7B2744460C9}" IconSourceFile="$(var.IconFile)">
+    <BootstrapperApplication><bal:WixInternalUIBootstrapperApplication Theme="standard" /></BootstrapperApplication>
+    <Chain><MsiPackage SourceFile="$(var.MsiFile)" bal:PrimaryPackageType="default" /></Chain>
+  </Bundle>
+</Wix>

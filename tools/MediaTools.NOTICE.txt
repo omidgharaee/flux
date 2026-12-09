@@ -1,0 +1,12 @@
+Flux uses the following external media tools, distributed with their upstream licenses:
+
+FFmpeg / ffprobe (GPL build from BtbN/FFmpeg-Builds):
+https://github.com/BtbN/FFmpeg-Builds
+Source archives and build scripts: https://github.com/BtbN/FFmpeg-Builds/releases
+FFmpeg source: https://git.ffmpeg.org/ffmpeg.git
+License: https://www.gnu.org/licenses/gpl-3.0.html
+
+Jint (BSD-2-Clause), managed JavaScript interpreter for the player transforms:
+https://github.com/sebastienros/jint
+Acornima (BSD-3-Clause), managed JavaScript parser:
+https://github.com/adams85/acornima

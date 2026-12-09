@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Authors>Omid Gharaee</Authors>
+    <Company>Omid Gharaee</Company>
+    <Product>Flux Download Manager</Product>
+    <AssemblyTitle>Flux Browser Bridge</AssemblyTitle>
+    <Description>Native messaging bridge for Flux Download Manager browser extension.</Description>
+    <Copyright>Copyright © Omid Gharaee</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DownloadManager.Core\DownloadManager.Core.csproj" />
+  </ItemGroup>
+</Project>
