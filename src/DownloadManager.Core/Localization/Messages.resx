@@ -31,7 +31,7 @@
     <value>Download engine ready</value>
   </data>
   <data name="Version" xml:space="preserve">
-    <value>Version 1.1</value>
+    <value>Version {0}</value>
   </data>
   <data name="Workspace" xml:space="preserve">
     <value>Personal workspace</value>

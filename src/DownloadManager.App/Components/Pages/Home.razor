@@ -46,7 +46,7 @@ else if (!BrowserOnly)
         <button class="nav-item secondary-nav" @onclick="() => RunAction(() => Desktop.OpenFolder(Engine.Settings.DownloadDirectory))"><Icon Name="folder" /><span>@L.Get("DownloadFolder")</span></button>
         <div class="sidebar-bottom">
             <div class="engine-card"><div class="engine-title"><span class="engine-symbol"><Icon Name="bolt" /></span><strong>@L.Get("UnlimitedSpeed")</strong></div><p>@L.Get("EngineDescription")</p><div><span class="live-dot"></span>@L.Get("EngineReady")</div></div>
-            <div class="sidebar-version"><span>@L.Get("Version")</span><span dir="ltr">@L.Get("DesktopEdition")</span></div>
+            <div class="sidebar-version"><span>@L.Format("Version", Updater.CurrentVersion)</span><span dir="ltr">@L.Get("DesktopEdition")</span></div>
             <div class="sidebar-author" dir="ltr">Omid Gharaee</div>
         </div>
     </aside>

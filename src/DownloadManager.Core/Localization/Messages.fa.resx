@@ -31,7 +31,7 @@
     <value>موتور دانلود آماده است</value>
   </data>
   <data name="Version" xml:space="preserve">
-    <value>نسخهٔ ۱.۰</value>
+    <value>نسخهٔ {0}</value>
   </data>
   <data name="Workspace" xml:space="preserve">
     <value>فضای شخصی</value>
