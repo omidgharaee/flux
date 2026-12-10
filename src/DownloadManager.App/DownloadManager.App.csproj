@@ -36,11 +36,11 @@
         <ApplicationId>com.flux.downloadmanager</ApplicationId>
 
         <!-- Versions -->
-        <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+        <ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
         <ApplicationVersion>1</ApplicationVersion>
-        <Version>1.0.0</Version>
-        <FileVersion>1.0.0.0</FileVersion>
-        <AssemblyVersion>1.0.0.0</AssemblyVersion>
+        <Version>1.0.1</Version>
+        <FileVersion>1.0.1.0</FileVersion>
+        <AssemblyVersion>1.0.1.0</AssemblyVersion>
 
         <!-- EXE File Properties & Developer Details -->
         <Authors>Omid Gharaee</Authors>
