@@ -4,6 +4,7 @@
 @inject DownloadEngine Engine
 @inject DesktopActions Desktop
 @inject BrowserInbox BrowserInbox
+@inject AppUpdateCoordinator Updater
 @inject DownloadManager.App.Localization.UiText Text
 @inject Microsoft.JSInterop.IJSRuntime JS
 
@@ -155,6 +156,7 @@ else if (!BrowserOnly)
                 <button type="button" role="tab" id="tab-proxy" disabled="@Busy" aria-selected="@(SettingsTab == "proxy" ? "true" : "false")" aria-controls="panel-proxy" class="@(SettingsTab == "proxy" ? "active" : "")" @onclick='() => SettingsTab = "proxy"'>@L.Get("Proxy")</button>
                 <button type="button" role="tab" id="tab-types" disabled="@Busy" aria-selected="@(SettingsTab == "types" ? "true" : "false")" aria-controls="panel-types" class="@(SettingsTab == "types" ? "active" : "")" @onclick='() => SettingsTab = "types"'>@L.Get("BrowserFileTypes")</button>
                 <button type="button" role="tab" disabled="@Busy" class="@(SettingsTab == "scheduler" ? "active" : "")" @onclick='() => SettingsTab = "scheduler"'>@L.Get("Scheduler")</button>
+                <button type="button" role="tab" id="tab-updates" disabled="@Busy" aria-selected="@(SettingsTab == "updates" ? "true" : "false")" aria-controls="panel-updates" class="@(SettingsTab == "updates" ? "active" : "")" @onclick='() => SettingsTab = "updates"'>@L.Get("Updates")</button>
             </div>
             <form @onsubmit="SaveSettings" @onsubmit:preventDefault="true">
                 <fieldset class="settings-fields" disabled="@Busy">
@@ -239,6 +241,68 @@ else if (!BrowserOnly)
                     }
                     @if (SettingsTab == "scheduler")
                     { <div class="settings-panel"><h3><Icon Name="clock" />@L.Get("Scheduler")</h3><label class="schedule-toggle"><input type="checkbox" @bind="SettingsScheduledSequential" /> @L.Get("SequentialScheduled")</label><p class="field-help">@(SettingsScheduledSequential ? L.Get("SequentialScheduledHelp") : L.Get("ParallelScheduledHelp"))</p></div> }
+                    @if (SettingsTab == "updates")
+                    {
+                    <div class="settings-panel settings-updates" id="panel-updates" role="tabpanel" aria-labelledby="tab-updates">
+                        <h3><Icon Name="update" />@L.Get("AppUpdatesTitle")</h3>
+                        <div class="update-version-bar">
+                            <div><span class="update-meta-label">@L.Get("CurrentVersion")</span><strong class="update-version-pill" dir="ltr">v@(Updater.CurrentVersion)</strong></div>
+                            <button type="button" class="button secondary" @onclick="CheckUpdatesNowAsync" disabled="@(Busy || Updater.IsChecking)">
+                                <Icon Name="update" />@(Updater.IsChecking ? L.Get("CheckingForUpdates") : L.Get("CheckForUpdates"))
+                            </button>
+                        </div>
+                        @if (Updater.LastError != null)
+                        {
+                            <div class="form-error" role="alert">@L.TranslateSaved(Updater.LastError)</div>
+                        }
+                        else if (Updater.LatestUpdate is { } checkedInfo)
+                        {
+                            if (checkedInfo.HasUpdate)
+                            {
+                                <div class="update-status-card available">
+                                    <div class="update-status-head">
+                                        <span class="update-badge">@L.Format("UpdateAvailableBadge", checkedInfo.TagName)</span>
+                                        @if (!string.IsNullOrWhiteSpace(checkedInfo.AssetName))
+                                        {
+                                            <span class="update-asset-meta" dir="ltr">@checkedInfo.AssetName @if (checkedInfo.AssetSize != null) { <text>· @Display.Bytes(checkedInfo.AssetSize)</text> }</span>
+                                        }
+                                    </div>
+                                    <p>@L.Format("UpdateAvailableSummary", checkedInfo.TagName, "v" + checkedInfo.CurrentVersion)</p>
+                                    @if (!string.IsNullOrWhiteSpace(checkedInfo.ReleaseNotes))
+                                    {
+                                        <pre class="update-notes" dir="auto">@checkedInfo.ReleaseNotes</pre>
+                                    }
+                                    <div class="update-status-actions">
+                                        @if (!string.IsNullOrWhiteSpace(checkedInfo.DownloadUrl))
+                                        {
+                                            <button type="button" class="button primary" @onclick="() => DownloadUpdateAsync(checkedInfo)" disabled="@Busy"><Icon Name="download" />@L.Get("DownloadUpdate")</button>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(checkedInfo.ReleasePageUrl))
+                                        {
+                                            <button type="button" class="button secondary" @onclick="() => OpenReleaseUrl(checkedInfo.ReleasePageUrl!)"><Icon Name="link" />@L.Get("OpenReleasePage")</button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="update-status-card uptodate">
+                                    <Icon Name="check" /><span>@L.Format("UpToDateStatus", checkedInfo.TagName)</span>
+                                </div>
+                            }
+                        }
+                        <div class="update-schedule-box">
+                            <label class="schedule-toggle"><input type="checkbox" @bind="SettingsAutoCheckUpdates" /> @L.Get("AutoCheckUpdates")</label>
+                            <div class="settings-field update-time-row">
+                                <label for="update-check-time">@L.Get("AutoUpdateCheckTime")</label>
+                                <input id="update-check-time" type="time" dir="ltr" value="@SettingsAutoUpdateCheckTime" @onchange="UpdateCheckTimeChanged" disabled="@(!SettingsAutoCheckUpdates)" />
+                            </div>
+                            <p class="field-help">@L.Get("AutoCheckUpdatesHelp")</p>
+                            <label class="schedule-toggle"><input type="checkbox" @bind="SettingsAutoDownloadUpdates" disabled="@(!SettingsAutoCheckUpdates)" /> @L.Get("AutoDownloadUpdates")</label>
+                            <p class="field-help">@L.Get("AutoDownloadUpdatesHelp")</p>
+                        </div>
+                    </div>
+                    }
                     </div>
                 </fieldset>
                 @if (FormError != null) { <div class="form-error" role="alert">@L.TranslateSaved(FormError)</div> }
@@ -254,6 +318,50 @@ else if (!BrowserOnly)
 @if (ShowClearHistory)
 {
     <div class="modal-backdrop"><section class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="clear-history-title"><div class="modal-heading"><h2 id="clear-history-title" class="modal-title-row"><span class="inline-title-icon remove-icon"><Icon Name="trash" /></span><span>@L.Get("RemoveAllTitle")</span></h2><button type="button" class="icon-button" @onclick="() => ShowClearHistory = false" disabled="@Busy" aria-label="@L.Get("Close")"><Icon Name="close" /></button></div><p class="modal-intro">@L.Get("RemoveAllHelp")</p>@if (FormError != null) { <div class="form-error" role="alert">@L.TranslateSaved(FormError)</div> }<div class="modal-footer"><button class="button delete-button" @onclick="ClearHistory" disabled="@Busy">@L.Get("RemoveAll")</button><button class="button ghost" @onclick="() => ShowClearHistory = false" disabled="@Busy">@L.Get("Cancel")</button></div></section></div>
+}
+@if (!BrowserOnly && UpdateModalInfo is { } upd)
+{
+    <div class="modal-backdrop">
+        <section class="modal small-modal update-modal" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
+            <div class="modal-heading">
+                <h2 id="update-modal-title" class="modal-title-row"><span class="inline-title-icon update-icon"><Icon Name="update" /></span><span>@L.Get("UpdateAvailableTitle")</span></h2>
+                <button type="button" class="icon-button" @onclick="DismissUpdateModal" disabled="@Busy" aria-label="@L.Get("Close")"><Icon Name="close" /></button>
+            </div>
+            <div class="update-modal-versions" dir="ltr">
+                <span class="update-version-pill muted">v@(upd.CurrentVersion)</span>
+                <span class="update-arrow">→</span>
+                <span class="update-version-pill accent">@upd.TagName</span>
+            </div>
+            <p class="modal-intro">@L.Format("UpdateAvailableSummary", upd.TagName, "v" + upd.CurrentVersion)</p>
+            @if (!string.IsNullOrWhiteSpace(upd.AssetName))
+            {
+                <div class="update-asset-box" dir="ltr">
+                    <Icon Name="box" />
+                    <span class="update-asset-name" title="@upd.AssetName">@upd.AssetName</span>
+                    @if (upd.AssetSize != null) { <span class="update-asset-size">@Display.Bytes(upd.AssetSize)</span> }
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(upd.ReleaseNotes))
+            {
+                <pre class="update-notes" dir="auto">@upd.ReleaseNotes</pre>
+            }
+            @if (upd.DownloadUrl == null)
+            {
+                <div class="form-note"><Icon Name="info" /><span>@L.Format("UpdateAssetMissing", upd.TagName)</span></div>
+            }
+            <div class="modal-footer">
+                @if (!string.IsNullOrWhiteSpace(upd.DownloadUrl))
+                {
+                    <button type="button" class="button primary" @onclick="() => DownloadUpdateAsync(upd)" disabled="@Busy"><Icon Name="download" />@L.Get("DownloadUpdate")</button>
+                }
+                else if (!string.IsNullOrWhiteSpace(upd.ReleasePageUrl))
+                {
+                    <button type="button" class="button primary" @onclick="() => OpenReleaseUrl(upd.ReleasePageUrl!)" disabled="@Busy"><Icon Name="link" />@L.Get("OpenReleasePage")</button>
+                }
+                <button type="button" class="button ghost" @onclick="DismissUpdateModal" disabled="@Busy">@L.Get("Later")</button>
+            </div>
+        </section>
+    </div>
 }
 @if (Toast != null)
 {

@@ -1,11 +1,27 @@
 const NATIVE_HOST = "com.flux.downloadmanager";
 const VIDEO_EXT_RE = /\.(mp4|m4v|mkv|webm|mov|avi|flv|f4v|wmv|asf|3gp|3g2|ogv|ogg|mpg|mpeg|m2v|ts|mts|m2ts|vob|rm|rmvb|divx|mxf)(?:$|[?#])/i;
+const AUDIO_EXT_RE = /\.(mp3|m4a|aac|opus|ogg|wav|flac|weba|mp4a)(?:$|[?#])/i;
 const MANIFEST_EXT_RE = /\.(m3u8|mpd)(?:$|[?#])/i;
-const SEGMENT_NOISE_RE = /(?:^|[/?&._-])(m4s|cmfv|cmfa)(?:$|[/?&#])|[?&](range|bytestart|sq|itag)=|\/init\.mp4(?:$|[?#])|(chunk|seg(?:ment)?|frag(?:ment)?|part)[_-]?\d+\.(ts|m4s|mp4|webm|aac)(?:$|[?#])/i;
+const SEGMENT_NOISE_RE = /(?:^|[/?&._-])(m4s|cmfv|cmfa)(?:$|[/?&#])|[?&](range|sq|itag)=|\/init\.mp4(?:$|[?#])|(chunk|seg(?:ment)?|frag(?:ment)?|part)[_-]?\d+\.(ts|m4s|mp4|webm|aac)(?:$|[?#])/i;
 
 // Tab -> recent detected media URLs, plus pending request referer hints.
 const tabMedia = new Map();
 const requestReferers = new Map();
+
+function normalizeMediaUrl(url) {
+  if (!/^https?:\/\//i.test(url || "")) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== "googlevideo.com" && !parsed.hostname.endsWith(".googlevideo.com")) {
+      if (parsed.searchParams.has("bytestart") || parsed.searchParams.has("byteend")) {
+        parsed.searchParams.delete("bytestart");
+        parsed.searchParams.delete("byteend");
+        return parsed.href;
+      }
+    }
+  } catch { }
+  return url;
+}
 
 function classifyUrl(url, contentType) {
   if (!/^https?:\/\//i.test(url || "")) return null;
@@ -21,6 +37,9 @@ function classifyUrl(url, contentType) {
     return { kind: "dash", mimeType: mime || "application/dash+xml" };
   }
   if (SEGMENT_NOISE_RE.test(url)) return null;
+  if (mime.startsWith("audio/") || AUDIO_EXT_RE.test(url)) {
+    return { kind: "audio", mimeType: mime || "audio/mp4" };
+  }
   if (VIDEO_EXT_RE.test(url) || mime.startsWith("video/") || mime === "application/ogg" || mime === "application/mxf") {
     return { kind: "video", mimeType: mime || "video/mp4" };
   }
@@ -29,11 +48,13 @@ function classifyUrl(url, contentType) {
 
 function recordMedia(tabId, url, info, contentLength, contentRange) {
   if (!Number.isInteger(tabId) || tabId < 0 || !info) return;
-  if (info.kind === "video") {
+  url = normalizeMediaUrl(url);
+  if (info.kind === "video" || info.kind === "audio") {
+    const minBytes = info.kind === "audio" ? 8000 : 100000;
     if (contentRange) {
       const m = /\/(\d+)$/.exec(contentRange);
-      if (m && Number(m[1]) > 0 && Number(m[1]) < 100000) return;
-    } else if (contentLength > 0 && contentLength < 100000) {
+      if (m && Number(m[1]) > 0 && Number(m[1]) < minBytes) return;
+    } else if (contentLength > 0 && contentLength < minBytes) {
       return;
     }
     const existing = tabMedia.get(tabId) || [];
@@ -46,18 +67,23 @@ function recordMedia(tabId, url, info, contentLength, contentRange) {
     list = [];
     tabMedia.set(tabId, list);
   }
-  const referer = requestReferers.get(url) || "";
   const idx = list.findIndex(item => item.url === url);
+  const existingItem = idx >= 0 ? list[idx] : null;
+  const referer = requestReferers.get(url) || existingItem?.referer || "";
+  const preferKind = info.kind === "audio" || existingItem?.kind === "audio" ? "audio" : info.kind;
+  const preferMime = info.mimeType && (info.mimeType.startsWith("audio/") || !existingItem?.mimeType?.startsWith("audio/"))
+    ? info.mimeType
+    : existingItem?.mimeType || info.mimeType;
   const entry = {
     url,
-    kind: info.kind,
-    mimeType: info.mimeType,
-    referer: referer || (idx >= 0 ? list[idx].referer : ""),
+    kind: preferKind,
+    mimeType: preferMime,
+    referer,
     ts: Date.now()
   };
   if (idx >= 0) list.splice(idx, 1);
   list.unshift(entry);
-  if (list.length > 24) list.length = 24;
+  if (list.length > 30) list.length = 30;
 }
 
 function getSniffed(tabId) {
@@ -66,7 +92,8 @@ function getSniffed(tabId) {
     url: item.url,
     kind: item.kind,
     mimeType: item.mimeType,
-    referer: item.referer
+    referer: item.referer,
+    ts: item.ts
   }));
 }
 
@@ -132,7 +159,7 @@ if (chrome.webRequest?.onBeforeRequest) {
       return;
     }
     const info = classifyUrl(details.url, "");
-    if (info && (info.kind === "hls" || info.kind === "dash" || VIDEO_EXT_RE.test(details.url))) {
+    if (info && (info.kind === "hls" || info.kind === "dash" || VIDEO_EXT_RE.test(details.url) || AUDIO_EXT_RE.test(details.url))) {
       recordMedia(details.tabId, details.url, info, 0, null);
     }
   }, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "xmlhttprequest", "media", "other"] });
@@ -143,7 +170,7 @@ if (chrome.webRequest?.onBeforeSendHeaders) {
     if (details.tabId < 0 || !Array.isArray(details.requestHeaders)) return;
     const ref = details.requestHeaders.find(h => h.name && h.name.toLowerCase() === "referer")?.value;
     if (ref) {
-      requestReferers.set(details.url, ref);
+      requestReferers.set(normalizeMediaUrl(details.url), ref);
       if (requestReferers.size > 300) {
         const oldest = requestReferers.keys().next().value;
         requestReferers.delete(oldest);
@@ -186,29 +213,34 @@ if (chrome.runtime?.onMessage) {
     if (message.type === "flux-probe-media") {
       (async () => {
         const sniffed = getSniffed(tabId);
+        const sinceTs = Number.isFinite(message.sinceTs) ? message.sinceTs : 0;
+        const recentSniffed = sinceTs > 0 ? sniffed.filter(s => s.ts >= sinceTs) : sniffed;
+        const activeSniffed = recentSniffed.length > 0 ? recentSniffed : sniffed;
         const merged = [];
         const seen = new Set();
         const addCand = item => {
-          if (!item || !/^https?:\/\//i.test(item.url || "") || seen.has(item.url)) return;
-          seen.add(item.url);
+          const cleanUrl = normalizeMediaUrl(item?.url);
+          if (!item || !/^https?:\/\//i.test(cleanUrl || "") || seen.has(cleanUrl)) return;
+          seen.add(cleanUrl);
           merged.push({
-            url: item.url,
+            url: cleanUrl,
             label: item.label || null,
             height: Number.isFinite(item.height) && item.height > 0 ? Math.round(item.height) : null,
             mimeType: item.mimeType || null
           });
         };
         for (const c of (message.candidates || [])) addCand(c);
-        for (const s of sniffed) addCand({ url: s.url, mimeType: s.mimeType });
+        for (const s of activeSniffed) if (s.kind === "audio") addCand({ url: s.url, mimeType: s.mimeType });
+        for (const s of activeSniffed) if (s.kind !== "audio") addCand({ url: s.url, mimeType: s.mimeType });
 
-        const sniffedReferer = sniffed.find(s => s.referer)?.referer;
+        const sniffedReferer = activeSniffed.find(s => s.referer)?.referer;
         const result = await sendNativeRpc({
           action: "probeMedia",
           url: message.url || message.pageUrl || (merged[0]?.url ?? ""),
           pageUrl: message.pageUrl || null,
           title: message.title || null,
           referrer: message.referrer || sniffedReferer || message.pageUrl || null,
-          candidates: merged.slice(0, 16),
+          candidates: merged.slice(0, 24),
           seed: message.seed && typeof message.seed === "object" ? message.seed : null
         }, 36000);
         sendResponse(result);

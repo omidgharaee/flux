@@ -37,6 +37,9 @@ public partial class Home
     private IReadOnlyList<DownloadSnapshot> VisibleDownloads = [];
     private int TotalPages => PageSize == 0 ? 1 : Math.Max(1, (int)Math.Ceiling((double)PageTotal / PageSize));
     private bool Ready, ShowAdd, ShowSettings, ShowBatch, Busy, Minimal, NewScheduleEnabled, SettingsScheduledSequential = true, BatchScheduleEnabled;
+    private bool SettingsAutoCheckUpdates = true, SettingsAutoDownloadUpdates;
+    private string SettingsAutoUpdateCheckTime = AppUpdater.DefaultCheckTime;
+    private AppUpdateInfo? UpdateModalInfo;
     private string NewUrl = "", NewFileName = "", NewDirectory = "", SettingsDirectory = "", SettingsTempDirectory = "";
     private long? NewFileSize;
     private bool FileSizeLoading;
@@ -121,6 +124,14 @@ public partial class Home
             ApplyLanguage(Engine.Settings.Language);
             Desktop.EffectiveThemeChanged += OnEffectiveThemeChanged;
             Desktop.ApplyTheme(Engine.Settings.Theme);
+            if (!BrowserOnly)
+            {
+                Updater.UpdateAvailable += OnUpdateAvailable;
+                Updater.UpdateDownloadStarted += OnUpdateDownloadStarted;
+                Updater.StateChanged += OnUpdaterStateChanged;
+                if (Updater.PendingModalUpdate is { } pendingUpdate)
+                    UpdateModalInfo = pendingUpdate;
+            }
             Ready = true;
             if (BrowserOnly && IncomingRequest is { } incoming)
             {
@@ -273,6 +284,9 @@ public partial class Home
         SettingsTheme = settings.Theme;
         SettingsBrowserFileTypes = settings.BrowserFileTypes;
         SettingsScheduledSequential = settings.ScheduledDownloadsSequential;
+        SettingsAutoCheckUpdates = settings.AutoCheckUpdates;
+        SettingsAutoUpdateCheckTime = settings.AutoUpdateCheckTime;
+        SettingsAutoDownloadUpdates = settings.AutoDownloadUpdates;
         SettingsTab = "general";
         SettingsConnections = settings.ConnectionsPerDownload;
         SettingsSimultaneous = settings.SimultaneousDownloads;
@@ -335,7 +349,7 @@ public partial class Home
         try
         {
             await Task.Delay(500, lookup.Token);
-            if (YouTubeMedia.IsYouTube(url) || GenericMedia.LooksLikeHlsUrl(url) || GenericMedia.LooksLikeMpdUrl(url))
+            if (YouTubeMedia.IsYouTube(url) || GenericMedia.LooksLikeHlsUrl(url) || GenericMedia.LooksLikeMpdUrl(url) || GenericMedia.LooksLikeInstagramUrl(url))
             {
                 NewSupportsRanges = false;
                 NormalizeSingleNetworkSelection();
@@ -372,7 +386,7 @@ public partial class Home
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ArgumentException or HttpRequestException or IOException or TimeoutException or InvalidDataException)
-        { if (YouTubeMedia.IsYouTube(url) && !lookup.IsCancellationRequested && NewUrl == url) FormError = _mediaLookupError = ex.Message; }
+        { if ((YouTubeMedia.IsYouTube(url) || GenericMedia.LooksLikeInstagramUrl(url)) && !lookup.IsCancellationRequested && NewUrl == url) FormError = _mediaLookupError = ex.Message; }
         finally { if (_nameLookup == lookup) { _nameLookup = null; FileSizeLoading = false; if (!_lifetime.IsCancellationRequested) await InvokeAsync(StateHasChanged); } lookup.Dispose(); }
     }
     private async Task AddDownload()
@@ -388,8 +402,10 @@ public partial class Home
             var effectiveChoice = (YouTubeMedia.IsYouTube(targetUrl) || NewMediaChoice == "mp3" ||
                 NewMediaChoice.StartsWith("hls:", StringComparison.Ordinal) ||
                 NewMediaChoice.StartsWith("dash:", StringComparison.Ordinal) ||
+                NewMediaChoice.StartsWith("mux:", StringComparison.Ordinal) ||
                 GenericMedia.LooksLikeHlsUrl(targetUrl) ||
-                GenericMedia.LooksLikeMpdUrl(targetUrl))
+                GenericMedia.LooksLikeMpdUrl(targetUrl) ||
+                GenericMedia.LooksLikeInstagramUrl(targetUrl))
                 ? NewMediaChoice
                 : null;
             var id = await Engine.AddAsync(new(targetUrl, NewFileName, Engine.Settings.ConnectionsPerDownload, NewDirectory, schedule, _singleProxyEditor?.GetProxy(), effectiveChoice, NewNetworkInterfaces, Referrer: NewReferrer));
@@ -444,8 +460,9 @@ public partial class Home
     private static bool UsesSingleRouteMediaPipeline(string url, string? choice) =>
         !string.IsNullOrWhiteSpace(url) &&
         (YouTubeMedia.IsYouTube(url) || GenericMedia.LooksLikeHlsUrl(url) || GenericMedia.LooksLikeMpdUrl(url) ||
+         GenericMedia.LooksLikeInstagramUrl(url) ||
          choice == "mp3" ||
-         (choice != null && (choice.StartsWith("hls:", StringComparison.Ordinal) || choice.StartsWith("dash:", StringComparison.Ordinal))));
+         (choice != null && (choice.StartsWith("hls:", StringComparison.Ordinal) || choice.StartsWith("dash:", StringComparison.Ordinal) || choice.StartsWith("mux:", StringComparison.Ordinal))));
 
     private (bool Allowed, string? Reason) SingleMultiNetworkState =>
         GetMultiNetworkState(_singleProxyEditor?.GetProxy(), NewUrl, Engine.Settings.ConnectionsPerDownload, NewSupportsRanges, NewMediaDetails != null ? NewMediaChoice : null);
@@ -543,12 +560,20 @@ public partial class Home
                 try { new ProxySettings { Mode = SettingsProxyMode, Protocol = SettingsProxyProtocol, Host = SettingsProxyHost, Port = SettingsProxyPort, Username = SettingsProxyUsername, Password = SettingsProxyPassword }.Validate(); }
                 catch (ArgumentException) { SettingsTab = "proxy"; throw; }
             }
+            if (!AppUpdater.TryNormalizeCheckTime(SettingsAutoUpdateCheckTime, out var normalizedUpdateTime))
+            {
+                SettingsTab = "updates";
+                throw new ArgumentException(L.Get("InvalidUpdateCheckTime"));
+            }
             await Engine.UpdateSettingsAsync(new()
             {
                 DownloadDirectory = SettingsDirectory.Trim(), TemporaryDirectory = SettingsTempDirectory.Trim(), ConnectionsPerDownload = SettingsConnections,
                 SimultaneousDownloads = SettingsSimultaneous, Language = SettingsLanguage, Theme = SettingsTheme, BrowserFileTypes = fileTypes,
                 DownloadRetryCount = SettingsRetryCount,
                 ScheduledDownloadsSequential = SettingsScheduledSequential,
+                AutoCheckUpdates = SettingsAutoCheckUpdates,
+                AutoUpdateCheckTime = normalizedUpdateTime,
+                AutoDownloadUpdates = SettingsAutoDownloadUpdates,
                 Proxy = new()
                 {
                     Mode = SettingsProxyMode, Protocol = SettingsProxyProtocol,
@@ -558,6 +583,7 @@ public partial class Home
             });
             ApplyLanguage(SettingsLanguage);
             Desktop.ApplyTheme(SettingsTheme);
+            Updater.NotifyScheduleChanged();
             ShowSettings = false; Toast = Text["SettingsSaved"];
             SettingsProxyPassword = "";
         }
@@ -705,7 +731,72 @@ public partial class Home
     private Task StartNow(Guid id) => RunActionAsync(() => Engine.StartNowAsync(id));
     private Task StartCancelled(Guid id) => RunActionAsync(() => Engine.StartCancelledAsync(id));
     private Task Redownload(DownloadSnapshot job) => RunActionAsync(async () =>
-        await Engine.AddAsync(new(job.Url, job.FileName, job.RequestedConnections, Path.GetDirectoryName(job.DestinationPath), MediaChoice: job.MediaChoice, NetworkInterfaces: job.NetworkInterfaces, Referrer: job.Referrer)));
+        await Engine.AddAsync(new(job.Url, job.FileName, job.RequestedConnections, Path.GetDirectoryName(job.DestinationPath), MediaChoice: job.MediaChoice, NetworkInterfaces: job.NetworkInterfaces, Referrer: job.Referrer, IsAppUpdate: job.IsAppUpdate, AppUpdateVersion: job.AppUpdateVersion)));
+
+    private void OnUpdateAvailable(AppUpdateInfo info) => _ = InvokeAsync(() =>
+    {
+        if (_lifetime.IsCancellationRequested || BrowserOnly) return;
+        UpdateModalInfo = info;
+        StateHasChanged();
+    });
+
+    private void OnUpdateDownloadStarted(Guid downloadId, AppUpdateInfo info) => _ = InvokeAsync(async () =>
+    {
+        if (_lifetime.IsCancellationRequested || BrowserOnly) return;
+        Toast = L.Format("UpdateDownloadQueued", info.TagName);
+        Refresh();
+        await RefreshPageAsync();
+        StateHasChanged();
+    });
+
+    private void OnUpdaterStateChanged() => _ = InvokeAsync(() =>
+    {
+        if (_lifetime.IsCancellationRequested || BrowserOnly) return;
+        StateHasChanged();
+    });
+
+    private void UpdateCheckTimeChanged(Microsoft.AspNetCore.Components.ChangeEventArgs args)
+    {
+        var raw = args.Value?.ToString() ?? "";
+        SettingsAutoUpdateCheckTime = AppUpdater.TryNormalizeCheckTime(raw, out var norm) ? norm : raw;
+    }
+
+    private async Task CheckUpdatesNowAsync()
+    {
+        if (Busy || Updater.IsChecking) return;
+        await Updater.CheckNowAsync(fromScheduler: false, _lifetime.Token);
+    }
+
+    private async Task DownloadUpdateAsync(AppUpdateInfo info)
+    {
+        if (Busy) return;
+        Busy = true; FormError = null;
+        try
+        {
+            var id = await Updater.StartUpdateDownloadAsync(info);
+            if (id == null)
+            {
+                Toast = L.Format("UpdateAssetMissing", info.TagName);
+                return;
+            }
+            UpdateModalInfo = null;
+            ShowSettings = false;
+            _filter = "all"; _kind = "all"; _search = ""; _page = 1;
+            Refresh();
+            await RefreshPageAsync();
+            Toast = L.Format("UpdateDownloadQueued", info.TagName);
+        }
+        catch (Exception ex) { FormError = ex.Message; Toast = ex.Message; }
+        finally { Busy = false; }
+    }
+
+    private void DismissUpdateModal()
+    {
+        UpdateModalInfo = null;
+        Updater.DismissPendingModal();
+    }
+
+    private void OpenReleaseUrl(string url) => RunAction(() => Desktop.OpenUrl(url));
     private void AskRemove(DownloadSnapshot job) { RemoveTarget = job; RemoveDeleteFile = false; FormError = null; }
     private void CloseRemoveModal() { RemoveTarget = null; RemoveDeleteFile = false; FormError = null; }
     private void AskClearHistory() { if (Downloads.Count > 0) { ShowClearHistory = true; FormError = null; } }
@@ -750,6 +841,12 @@ public partial class Home
     public async ValueTask DisposeAsync()
     {
         Desktop.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+        if (!BrowserOnly)
+        {
+            Updater.UpdateAvailable -= OnUpdateAvailable;
+            Updater.UpdateDownloadStarted -= OnUpdateDownloadStarted;
+            Updater.StateChanged -= OnUpdaterStateChanged;
+        }
         BrowserRequest?.Complete(false);
         if (_clipboardReference != null)
         {

@@ -7,16 +7,18 @@ public partial class App : Application
     private readonly DownloadEngine _engine;
     private readonly BrowserInbox _browserInbox;
     private readonly DesktopActions _desktop;
+    private readonly AppUpdateCoordinator _updater;
     private readonly Queue<DownloadSnapshot> _completedDownloads = new();
     private Window? _completionWindow;
     private Window? _browserWindow;
     private bool _exiting;
-    public App(DownloadEngine engine, BrowserInbox browserInbox, DesktopActions desktop)
+    public App(DownloadEngine engine, BrowserInbox browserInbox, DesktopActions desktop, AppUpdateCoordinator updater)
     {
         InitializeComponent();
         _engine = engine;
         _browserInbox = browserInbox;
         _desktop = desktop;
+        _updater = updater;
         UserAppTheme = desktop.IsSystemLightTheme() ? AppTheme.Light : AppTheme.Dark;
         _engine.DownloadCompleted += download => MainThread.BeginInvokeOnMainThread(() =>
         {
@@ -80,7 +82,8 @@ public partial class App : Application
     private void ShowNextCompletion()
     {
         if (_exiting || _completionWindow != null || !_completedDownloads.TryDequeue(out var download)) return;
-        var window = new Window { Title = DownloadManager.Core.Localization.Messages.Get("DownloadCompleteTitle"), Width = 660, Height = 440, MinimumWidth = 520, MinimumHeight = 380 };
+        var titleKey = download.IsAppUpdate ? "AppUpdateReadyTitle" : "DownloadCompleteTitle";
+        var window = new Window { Title = DownloadManager.Core.Localization.Messages.Get(titleKey), Width = 660, Height = 440, MinimumWidth = 520, MinimumHeight = 380 };
         window.Page = new CompletionPage(download);
         _completionWindow = window;
         window.Destroying += (_, _) =>
@@ -145,6 +148,7 @@ public partial class App : Application
                     if (_completionWindow is { } completion) CloseWindow(completion);
                     if (_browserWindow is { } browser) CloseWindow(browser);
                     await _browserInbox.DisposeAsync();
+                    await _updater.DisposeAsync();
                     await _engine.DisposeAsync();
                     tray?.Dispose();
                     Application.Current!.CloseWindow(window);
@@ -207,6 +211,7 @@ public partial class App : Application
         {
             await _engine.InitializeAsync();
             _desktop.ApplyTheme(_engine.Settings.Theme);
+            _updater.Start();
         }
         catch { /* Engine initialization errors surface through Home UI. */ }
     }

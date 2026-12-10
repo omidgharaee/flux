@@ -75,6 +75,9 @@ internal sealed class DownloadStore(string directory)
         {
             DownloadDirectory = settings.DownloadDirectory, TemporaryDirectory = settings.TemporaryDirectory, ConnectionsPerDownload = settings.ConnectionsPerDownload,
             SimultaneousDownloads = settings.SimultaneousDownloads, Language = settings.Language, Theme = settings.Theme, BrowserFileTypes = settings.BrowserFileTypes, ScheduledDownloadsSequential = settings.ScheduledDownloadsSequential, DownloadRetryCount = settings.DownloadRetryCount,
+            AutoCheckUpdates = settings.AutoCheckUpdates,
+            AutoUpdateCheckTime = AppUpdater.TryNormalizeCheckTime(settings.AutoUpdateCheckTime, out var checkTime) ? checkTime : AppUpdater.DefaultCheckTime,
+            AutoDownloadUpdates = settings.AutoDownloadUpdates,
             Proxy = new() { Mode = settings.ProxyMode, Protocol = settings.ProxyProtocol, Host = settings.ProxyHost, Port = settings.ProxyPort, Username = settings.ProxyUsername }
         }, jobs.Select(j => new DownloadData
         {
@@ -82,7 +85,7 @@ internal sealed class DownloadStore(string directory)
             Status = j.Status, TotalBytes = j.TotalBytes, SupportsRanges = j.SupportsRanges, ETag = j.ETag,
             LastModified = j.LastModified, Connections = j.Connections, CreatedAt = j.CreatedAt,
             CompletedAt = j.CompletedAt, Error = j.Error, Notice = j.Notice, ScheduledAt = j.ScheduledAt, ScheduleToken = j.ScheduleToken, IsScheduled = j.IsScheduled,
-            MediaChoice = j.MediaChoice, Referrer = j.Referrer,
+            MediaChoice = j.MediaChoice, Referrer = j.Referrer, IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion,
             NetworkInterfaces = DeserializeInterfaces(j.NetworkInterfaces),
             Proxy = j.CustomProxyMode == null ? null : new ProxySettings { Mode = j.CustomProxyMode.Value, Protocol = j.CustomProxyProtocol ?? ProxyProtocol.Http, Host = j.CustomProxyHost ?? "", Port = j.CustomProxyPort ?? 8080, Username = j.CustomProxyUsername ?? "" },
             Segments = j.Segments.OrderBy(s => s.Start).Select(s => new SegmentData
@@ -127,6 +130,7 @@ internal sealed class DownloadStore(string directory)
         Id = 1, DownloadDirectory = settings.DownloadDirectory, TemporaryDirectory = settings.TemporaryDirectory, ConnectionsPerDownload = settings.ConnectionsPerDownload,
         SimultaneousDownloads = settings.SimultaneousDownloads, Language = settings.Language, Theme = settings.Theme, BrowserFileTypes = settings.BrowserFileTypes,
         ScheduledDownloadsSequential = settings.ScheduledDownloadsSequential, DownloadRetryCount = settings.DownloadRetryCount,
+        AutoCheckUpdates = settings.AutoCheckUpdates, AutoUpdateCheckTime = settings.AutoUpdateCheckTime, AutoDownloadUpdates = settings.AutoDownloadUpdates,
         ProxyMode = settings.Proxy.Mode, ProxyProtocol = settings.Proxy.Protocol, ProxyHost = settings.Proxy.Host,
         ProxyPort = settings.Proxy.Port, ProxyUsername = settings.Proxy.Username
     };
@@ -138,6 +142,7 @@ internal sealed class DownloadStore(string directory)
         LastModified = j.LastModified, Connections = j.Connections, CreatedAt = j.CreatedAt,
         CompletedAt = j.CompletedAt, Error = j.Error, Notice = j.Notice, ScheduledAt = j.ScheduledAt, ScheduleToken = j.ScheduleToken,
         IsScheduled = j.IsScheduled, MediaChoice = j.MediaChoice, Referrer = j.Referrer,
+        IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion,
         NetworkInterfaces = j.NetworkInterfaces.Count == 0 ? null : JsonSerializer.Serialize(j.NetworkInterfaces),
         CustomProxyMode = j.Proxy?.Mode, CustomProxyProtocol = j.Proxy?.Protocol, CustomProxyHost = j.Proxy?.Host,
         CustomProxyPort = j.Proxy?.Port, CustomProxyUsername = j.Proxy?.Username,

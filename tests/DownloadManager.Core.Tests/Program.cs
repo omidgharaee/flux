@@ -199,9 +199,9 @@ try
     await Test("Pause all stops active and scheduled downloads and preserves future schedules", async () =>
     {
         await using var engine = NewEngine("scheduled-pause-all");
-        var first = await engine.AddAsync(new(fixture.Url("slow"), ScheduledAt: DateTimeOffset.UtcNow.AddSeconds(2)));
-        var next = await engine.AddAsync(new(fixture.Url("range"), ScheduledAt: DateTimeOffset.UtcNow.AddSeconds(3)));
-        var future = await engine.AddAsync(new(fixture.Url("range"), ScheduledAt: DateTimeOffset.UtcNow.AddMinutes(5)));
+        var first = await engine.AddAsync(new(fixture.Url("slow"), Connections: 4, ScheduledAt: DateTimeOffset.UtcNow.AddSeconds(2)));
+        var next = await engine.AddAsync(new(fixture.Url("range"), Connections: 4, ScheduledAt: DateTimeOffset.UtcNow.AddSeconds(3)));
+        var future = await engine.AddAsync(new(fixture.Url("range"), Connections: 4, ScheduledAt: DateTimeOffset.UtcNow.AddMinutes(5)));
         await WaitFor(engine, first, j => j.Status == DownloadStatus.Downloading && j.DownloadedBytes > 100_000);
         await engine.PauseAllAsync();
         await Task.Delay(3000);
@@ -595,6 +595,7 @@ try
             Assert(Get(restored, id).MediaChoice == "mp3" && Get(restored, id).Status == DownloadStatus.Scheduled, "Media choice or schedule was lost");
         });
         await StorageAndBridgeTests.RunAsync(root, Test);
+        await AppUpdateTests.RunAsync(root, Test);
         await GenericMediaTests.RunAsync(root, Test);
         await PerformanceAndStabilityTests.RunAsync(root, Test);
     }

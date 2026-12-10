@@ -24,6 +24,9 @@ public sealed record DownloadSettings
     public string BrowserFileTypes { get; init; } = BrowserFileTypesDefaults;
     public bool ScheduledDownloadsSequential { get; init; } = true;
     public int DownloadRetryCount { get; init; } = DefaultDownloadRetryCount;
+    public bool AutoCheckUpdates { get; init; } = true;
+    public string AutoUpdateCheckTime { get; init; } = AppUpdater.DefaultCheckTime;
+    public bool AutoDownloadUpdates { get; init; }
     private const string BrowserFileTypesDefaults = global::DownloadManager.Core.BrowserFileTypes.Default;
     public ProxySettings Proxy { get; init; } = new();
 
@@ -45,7 +48,8 @@ public sealed record DownloadSettings
 
 public sealed record DownloadRequest(string Url, string? FileName = null, int? Connections = null, string? DownloadDirectory = null,
     DateTimeOffset? ScheduledAt = null, ProxySettings? Proxy = null, string? MediaChoice = null,
-    IReadOnlyList<string>? NetworkInterfaces = null, string? TemporaryDirectory = null, string? Referrer = null);
+    IReadOnlyList<string>? NetworkInterfaces = null, string? TemporaryDirectory = null, string? Referrer = null,
+    bool IsAppUpdate = false, string? AppUpdateVersion = null);
 public sealed record SegmentSnapshot(long Start, long? End, long DownloadedBytes)
 {
     public double Progress => End is { } end ? Math.Clamp(100d * DownloadedBytes / (end - Start + 1), 0, 100) : 0;
@@ -57,7 +61,8 @@ public sealed record DownloadSnapshot(
     int RequestedConnections, IReadOnlyList<SegmentSnapshot> Segments,
     DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, string? Error, string? Notice,
     DateTimeOffset? ScheduledAt = null, string? MediaChoice = null,
-    IReadOnlyList<string>? NetworkInterfaces = null, string? Referrer = null)
+    IReadOnlyList<string>? NetworkInterfaces = null, string? Referrer = null,
+    bool IsAppUpdate = false, string? AppUpdateVersion = null)
 {
     public double Progress => TotalBytes is > 0 ? Math.Clamp(100d * DownloadedBytes / TotalBytes.Value, 0, 100) : Status == DownloadStatus.Completed ? 100 : 0;
     public TimeSpan? Remaining => BytesPerSecond > 0 && TotalBytes is { } total
@@ -126,6 +131,8 @@ internal sealed class DownloadData
     public ProxySettings? Proxy { get; set; }
     public string? MediaChoice { get; set; }
     public string? Referrer { get; set; }
+    public bool IsAppUpdate { get; set; }
+    public string? AppUpdateVersion { get; set; }
     public List<string> NetworkInterfaces { get; set; } = [];
 
     public long BytesWritten => Segments.Sum(s => s.DownloadedBytes);
@@ -140,6 +147,6 @@ internal sealed class DownloadData
         LastModified = LastModified, Connections = Connections, Segments = Segments.Select(s => s.Copy()).ToList(),
         CreatedAt = CreatedAt, CompletedAt = CompletedAt, Error = Error, Notice = Notice,
         ScheduledAt = ScheduledAt, ScheduleToken = ScheduleToken, IsScheduled = IsScheduled, Proxy = Proxy, MediaChoice = MediaChoice,
-        Referrer = Referrer, NetworkInterfaces = [.. NetworkInterfaces]
+        Referrer = Referrer, IsAppUpdate = IsAppUpdate, AppUpdateVersion = AppUpdateVersion, NetworkInterfaces = [.. NetworkInterfaces]
     };
 }

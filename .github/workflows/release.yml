@@ -4,12 +4,6 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag (for example v1.0.0). Leave empty to use ApplicationDisplayVersion."
-        required: false
-        default: ""
 
 permissions:
   contents: write
@@ -54,12 +48,7 @@ jobs:
         id: meta
         shell: pwsh
         run: |
-          $rawTag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          if ([string]::IsNullOrWhiteSpace($rawTag)) {
-            $appVer = (& dotnet msbuild src/DownloadManager.App/DownloadManager.App.csproj -getProperty:ApplicationDisplayVersion | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($appVer)) { throw "Could not determine version." }
-            $rawTag = "v$appVer"
-          }
+          $rawTag = "${{ github.ref_name }}"
           $cleanVer = $rawTag.Trim().TrimStart('v', 'V')
           if ($cleanVer -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$') {
             throw "Invalid release version '$cleanVer'. Expected vX.Y or vX.Y.Z."

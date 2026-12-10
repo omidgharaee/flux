@@ -3,12 +3,26 @@
 @implements IDisposable
 @inject DesktopActions Desktop
 @inject IJSRuntime JS
-<section class="completion-view" lang="@L.Culture.Name" dir="@(L.Culture.Name.StartsWith("fa") ? "rtl" : "ltr")">
-    <header class="completion-heading"><div class="completion-check"><Icon Name="check" /></div><div><h1>@L.Get("DownloadCompleteTitle")</h1><p>@L.Get("FileReady")</p></div></header>
+<section class="completion-view @(Download.IsAppUpdate ? "completion-update" : "")" lang="@L.Culture.Name" dir="@(L.Culture.Name.StartsWith("fa") ? "rtl" : "ltr")">
+    @if (Download.IsAppUpdate)
+    {
+        <div class="completion-update-banner">
+            <span class="update-badge">@L.Get("AppUpdateReadyBadge")</span>
+            @if (!string.IsNullOrWhiteSpace(Download.AppUpdateVersion))
+            {
+                <span class="update-version-pill accent" dir="ltr">@Download.AppUpdateVersion</span>
+            }
+        </div>
+        <header class="completion-heading"><div class="completion-check completion-update-icon"><Icon Name="update" /></div><div><h1>@L.Get("AppUpdateReadyTitle")</h1><p>@(string.IsNullOrWhiteSpace(Download.AppUpdateVersion) ? L.Get("AppUpdateNoVersionHelp") : L.Format("AppUpdateReadyHelp", Download.AppUpdateVersion))</p></div></header>
+    }
+    else
+    {
+        <header class="completion-heading"><div class="completion-check"><Icon Name="check" /></div><div><h1>@L.Get("DownloadCompleteTitle")</h1><p>@L.Get("FileReady")</p></div></header>
+    }
     <div class="completion-file"><div class="file-art"><Icon Name="@Display.FileIcon(Download.FileName)" /></div><h2 dir="auto" title="@Download.FileName">@Download.FileName</h2><span class="completion-size" dir="ltr">@Display.Bytes(Download.TotalBytes ?? Download.DownloadedBytes)</span></div>
     <div class="completion-path"><label>@L.Get("SaveFolder")</label><p dir="ltr" title="@Download.DestinationPath">@Download.DestinationPath</p></div>
     @if (Error != null) { <div class="form-error" role="alert">@Error</div> }
-    <footer><button class="button primary" @onclick="Open"><Icon Name="play" />@L.Get("OpenFile")</button><button class="button secondary" @onclick="Folder"><Icon Name="folder" />@L.Get("ShowInFolder")</button></footer>
+    <footer><button class="button primary" @onclick="Open"><Icon Name="@(Download.IsAppUpdate ? "download" : "play")" />@(Download.IsAppUpdate ? L.Get("InstallUpdate") : L.Get("OpenFile"))</button><button class="button secondary" @onclick="Folder"><Icon Name="folder" />@L.Get("ShowInFolder")</button></footer>
 </section>
 @code {
     [Parameter, EditorRequired] public DownloadSnapshot Download { get; set; } = default!;

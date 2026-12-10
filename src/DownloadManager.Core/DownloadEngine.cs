@@ -195,7 +195,7 @@ public sealed class DownloadEngine : IAsyncDisposable
         j.SupportsRanges && (j.ETag != null || j.LastModified != null), j.Connections,
         j.Segments.Select(s => new SegmentSnapshot(s.Start, s.End, s.DownloadedBytes)).ToArray(),
         j.CreatedAt, j.CompletedAt, j.Error, j.Notice, j.ScheduledAt, j.MediaChoice,
-        j.NetworkInterfaces.ToArray(), j.Referrer);
+        j.NetworkInterfaces.ToArray(), j.Referrer, j.IsAppUpdate, j.AppUpdateVersion);
 
     public async Task<Guid> AddAsync(DownloadRequest request)
     {
@@ -256,6 +256,8 @@ public sealed class DownloadEngine : IAsyncDisposable
                 Proxy = customProxy,
                 MediaChoice = mediaChoice,
                 Referrer = referrer,
+                IsAppUpdate = request.IsAppUpdate,
+                AppUpdateVersion = string.IsNullOrWhiteSpace(request.AppUpdateVersion) ? null : request.AppUpdateVersion.Trim(),
                 NetworkInterfaces = [.. networkInterfaces],
                 CreatedAt = DateTimeOffset.UtcNow
             };
@@ -348,7 +350,16 @@ public sealed class DownloadEngine : IAsyncDisposable
         {
             ValidateSettings(settings);
             var tempDirectory = string.IsNullOrWhiteSpace(settings.TemporaryDirectory) ? "" : Path.GetFullPath(settings.TemporaryDirectory.Trim());
-            settings = settings with { DownloadDirectory = Path.GetFullPath(settings.DownloadDirectory), TemporaryDirectory = tempDirectory, Proxy = settings.Proxy.Normalize(), BrowserFileTypes = BrowserFileTypes.Normalize(settings.BrowserFileTypes) };
+            settings = settings with
+            {
+                DownloadDirectory = Path.GetFullPath(settings.DownloadDirectory),
+                TemporaryDirectory = tempDirectory,
+                Proxy = settings.Proxy.Normalize(),
+                BrowserFileTypes = BrowserFileTypes.Normalize(settings.BrowserFileTypes),
+                AutoUpdateCheckTime = AppUpdater.TryNormalizeCheckTime(settings.AutoUpdateCheckTime, out var normalizedCheckTime)
+                    ? normalizedCheckTime
+                    : settings.AutoUpdateCheckTime
+            };
             ValidateSettings(settings);
             await EnsureWritableDirectoryAsync(settings.DownloadDirectory);
             if (!string.IsNullOrEmpty(settings.TemporaryDirectory))
@@ -1159,6 +1170,14 @@ public sealed class DownloadEngine : IAsyncDisposable
         finally { transport.Release(); }
     }
 
+    public async Task<AppUpdateInfo> CheckForUpdatesAsync(string currentVersion, CancellationToken cancellationToken = default, string? apiBaseUrl = null)
+    {
+        await InitializeAsync();
+        var transport = AcquireTransport();
+        try { return await AppUpdater.CheckForUpdatesAsync(currentVersion, transport.Client, cancellationToken, apiBaseUrl); }
+        finally { transport.Release(); }
+    }
+
     public async Task<MediaDetails> GetYouTubeDetailsAsync(string url, ProxySettings? proxy = null, CancellationToken cancellationToken = default, string? networkInterfaceId = null)
     {
         await InitializeAsync();
@@ -1925,6 +1944,8 @@ public sealed class DownloadEngine : IAsyncDisposable
             throw new ArgumentException(L.Get("AbsoluteFolderRequired"));
         if (!string.IsNullOrWhiteSpace(settings.TemporaryDirectory) && !Path.IsPathFullyQualified(settings.TemporaryDirectory))
             throw new ArgumentException(L.Get("AbsoluteTempFolderRequired"));
+        if (!AppUpdater.TryNormalizeCheckTime(settings.AutoUpdateCheckTime, out _))
+            throw new ArgumentException(L.Get("InvalidUpdateCheckTime"));
     }
 
     private static async Task EnsureWritableDirectoryAsync(string directory)
@@ -1942,6 +1963,7 @@ public sealed class DownloadEngine : IAsyncDisposable
         {
             lock (_gate)
             {
+                cancellation.ThrowIfCancellationRequested();
                 Directory.CreateDirectory(job.Directory);
                 job.FileName = UniqueName(desiredFileName, job.Directory, job.Id);
                 File.Move(sourcePath, job.FinalPath, false);
@@ -1968,6 +1990,7 @@ public sealed class DownloadEngine : IAsyncDisposable
             }
             lock (_gate)
             {
+                cancellation.ThrowIfCancellationRequested();
                 job.FileName = UniqueName(desiredFileName, job.Directory, job.Id);
                 File.Move(stagedPath, job.FinalPath, false);
                 finalizeInsideGate();

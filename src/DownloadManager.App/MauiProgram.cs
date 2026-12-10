@@ -16,6 +16,7 @@ public static class MauiProgram
             FileSystem.AppDataDirectory,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Flux")), new ProxyPasswordStore()));
         builder.Services.AddSingleton<DesktopActions>();
+        builder.Services.AddSingleton<AppUpdateCoordinator>();
         builder.Services.AddSingleton(sp => new BrowserInbox(
             allowDownload: async (url, fileName) =>
             {

@@ -26,6 +26,7 @@
   let nextVideoId = 1;
   let activeMenu = null; // { video, anchorButton, cacheKey, loading, result, error, refreshPending }
   let lastHref = location.href;
+  let lastNavigationTs = Date.now();
   let rafScheduled = false;
 
   const host = document.createElement("div");
@@ -417,23 +418,40 @@
     return null;
   }
 
-  function buildCandidate(url, label, height, fileExtension) {
+  function normalizeCandidateUrl(rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      const host = parsed.hostname.toLowerCase();
+      if (host !== "googlevideo.com" && !host.endsWith(".googlevideo.com")) {
+        if (parsed.searchParams.has("bytestart") || parsed.searchParams.has("byteend")) {
+          parsed.searchParams.delete("bytestart");
+          parsed.searchParams.delete("byteend");
+          return parsed.href;
+        }
+      }
+    } catch {}
+    return rawUrl;
+  }
+
+  function buildCandidate(url, label, height, fileExtension, mimeType) {
     return {
       url,
       label: label || null,
       height: Number.isFinite(height) && height > 0 ? height : null,
-      fileExtension: fileExtension || getUrlExtension(url) || null
+      fileExtension: fileExtension || getUrlExtension(url) || null,
+      mimeType: mimeType || null
     };
   }
 
-  function addCandidate(map, url, label, height, fileExtension) {
+  function addCandidate(map, url, label, height, fileExtension, mimeType) {
+    url = normalizeCandidateUrl(url);
     if (!url || isNoiseSegmentUrl(url)) {
       return;
     }
     const existing = map.get(url);
     const ext = fileExtension || getUrlExtension(url) || null;
     if (!existing) {
-      map.set(url, buildCandidate(url, label, height, ext));
+      map.set(url, buildCandidate(url, label, height, ext, mimeType));
       return;
     }
     if (!existing.label && label) {
@@ -444,6 +462,91 @@
     }
     if (!existing.fileExtension && ext) {
       existing.fileExtension = ext;
+    }
+    if (!existing.mimeType && mimeType) {
+      existing.mimeType = mimeType;
+    }
+  }
+
+  function isInstagramHost() {
+    const h = location.hostname.toLowerCase();
+    return h === "instagram.com" || h.endsWith(".instagram.com");
+  }
+
+  function unescapeJsonString(raw) {
+    try {
+      return JSON.parse(`"${raw}"`);
+    } catch {
+      return null;
+    }
+  }
+
+  function collectInstagramCandidates(map) {
+    const codeMatch = /\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i.exec(location.pathname || "");
+    const activeCode = codeMatch ? codeMatch[1] : null;
+    const scripts = document.querySelectorAll('script[type="application/json"]');
+    for (const script of scripts) {
+      const text = script.textContent || "";
+      if (!text || (!text.includes("video_versions") && !text.includes("video_dash_manifest"))) {
+        continue;
+      }
+      if (activeCode && !text.includes(activeCode)) {
+        continue;
+      }
+
+      const dashRe = /"video_dash_manifest"\s*:\s*"((?:\\.|[^"\\])+)"/g;
+      let dashMatch;
+      while ((dashMatch = dashRe.exec(text)) !== null) {
+        const xml = unescapeJsonString(dashMatch[1]);
+        if (!xml || !xml.includes("<MPD")) {
+          continue;
+        }
+        const setRe = /<AdaptationSet([^>]*)>([\s\S]*?)<\/AdaptationSet>/gi;
+        let setMatch;
+        while ((setMatch = setRe.exec(xml)) !== null) {
+          const setAttrs = setMatch[1] || "";
+          const setBody = setMatch[2] || "";
+          const setMime = /\bmimeType=["']([^"']+)["']/i.exec(setAttrs)?.[1]?.toLowerCase() || "";
+          const setType = /\bcontentType=["']([^"']+)["']/i.exec(setAttrs)?.[1]?.toLowerCase() || "";
+          const repRe = /<Representation([^>]*)>([\s\S]*?)<\/Representation>/gi;
+          let repMatch;
+          while ((repMatch = repRe.exec(setBody)) !== null) {
+            const repAttrs = repMatch[1] || "";
+            const repBody = repMatch[2] || "";
+            const baseMatch = /<BaseURL[^>]*>([^<]+)<\/BaseURL>/i.exec(repBody);
+            const rawUrl = baseMatch?.[1]?.replace(/&amp;/g, "&").trim();
+            const resolved = resolveHttpUrl(rawUrl);
+            if (!resolved) {
+              continue;
+            }
+            const repMime = /\bmimeType=["']([^"']+)["']/i.exec(repAttrs)?.[1]?.toLowerCase() || setMime;
+            const isAudio = repMime.startsWith("audio/") || setType === "audio";
+            const hVal = parseInt(/\bheight=["'](\d+)["']/i.exec(repAttrs)?.[1] || "", 10);
+            const height = !isAudio && Number.isFinite(hVal) && hVal > 0 ? hVal : null;
+            addCandidate(map, resolved, height ? `${height}p` : null, height, isAudio ? "m4a" : "mp4", isAudio ? "audio/mp4" : "video/mp4");
+          }
+        }
+      }
+
+      const versRe = /"video_versions"\s*:\s*(\[[^\]]*(?:\[[^\]]*\][^\]]*)*\])/g;
+      let versMatch;
+      while ((versMatch = versRe.exec(text)) !== null) {
+        try {
+          const arr = JSON.parse(versMatch[1]);
+          if (!Array.isArray(arr)) {
+            continue;
+          }
+          for (const item of arr) {
+            const resolved = resolveHttpUrl(item?.url);
+            if (!resolved) {
+              continue;
+            }
+            const hVal = Number(item?.height);
+            const height = Number.isFinite(hVal) && hVal > 0 ? hVal : null;
+            addCandidate(map, resolved, height ? `${height}p` : null, height, "mp4", "video/mp4");
+          }
+        } catch {}
+      }
     }
   }
 
@@ -485,6 +588,9 @@
     }
 
     if (!isYouTubeHost()) {
+      if (isInstagramHost()) {
+        collectInstagramCandidates(map);
+      }
       const metaSelectors = [
         'meta[property="og:video:secure_url"]',
         'meta[property="og:video:url"]',
@@ -856,6 +962,7 @@
 
     if (location.href !== lastHref) {
       lastHref = location.href;
+      lastNavigationTs = Date.now();
       closeMenu();
     }
 
@@ -1408,6 +1515,7 @@
       pageUrl,
       title,
       referrer: location.href,
+      sinceTs: Math.max(0, lastNavigationTs - 3000),
       candidates
     });
 

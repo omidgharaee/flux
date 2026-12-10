@@ -213,6 +213,59 @@ async function exercise(item, outcome) {
   const afterNav = await ext.sendContentMessage({ type: "flux-get-sniffed" }, tabId);
   assert.equal(afterNav.streams.length, 0);
 
+  // Split Instagram/Meta CDN streams: byte-ranged .mp4 video + audio/mp4 audio track on .mp4 URL
+  ext.listeners.beforeRequest({
+    tabId,
+    type: "xmlhttprequest",
+    url: "https://scontent.cdninstagram.com/v/t16/f2/reel-video.mp4?bytestart=0&byteend=524287"
+  });
+  ext.listeners.beforeRequest({
+    tabId,
+    type: "xmlhttprequest",
+    url: "https://scontent.cdninstagram.com/v/t16/f2/reel-audio.mp4?bytestart=0&byteend=65535"
+  });
+  ext.listeners.headersReceived({
+    tabId,
+    statusCode: 206,
+    url: "https://scontent.cdninstagram.com/v/t16/f2/reel-audio.mp4?bytestart=0&byteend=65535",
+    responseHeaders: [
+      { name: "Content-Type", value: "audio/mp4" },
+      { name: "Content-Range", value: "bytes 0-65535/245000" }
+    ]
+  });
+  ext.listeners.headersReceived({
+    tabId,
+    statusCode: 206,
+    url: "https://scontent.cdninstagram.com/v/t16/f2/reel-video.mp4?bytestart=0&byteend=524287",
+    responseHeaders: [
+      { name: "Content-Type", value: "video/mp4" },
+      { name: "Content-Range", value: "bytes 0-524287/1850000" }
+    ]
+  });
+
+  const igSniffed = await ext.sendContentMessage({ type: "flux-get-sniffed" }, tabId);
+  const igVideoEntry = igSniffed.streams.find(s => s.url.includes("reel-video.mp4"));
+  const igAudioEntry = igSniffed.streams.find(s => s.url.includes("reel-audio.mp4"));
+  assert.ok(igVideoEntry && !igVideoEntry.url.includes("bytestart"), "Normalized video URL should strip bytestart/byteend");
+  assert.ok(igAudioEntry && !igAudioEntry.url.includes("bytestart"), "Normalized audio URL should strip bytestart/byteend");
+  assert.equal(igAudioEntry.kind, "audio", "audio/mp4 on .mp4 URL must be classified as audio");
+
+  let igProbedPayload = null;
+  ext.setNativeResponse(({ message, emitMessage, emitDisconnect }) => {
+    igProbedPayload = message;
+    emitMessage({ ok: true, title: "Reel", mediaUrl: message.url, choices: [] });
+    emitDisconnect();
+  });
+  await ext.sendContentMessage({
+    type: "flux-probe-media",
+    url: "https://www.instagram.com/reels/Dfm7bEoPH-c/",
+    pageUrl: "https://www.instagram.com/reels/Dfm7bEoPH-c/",
+    title: "Instagram",
+    candidates: []
+  }, tabId);
+  assert.ok(igProbedPayload.candidates.some(c => c.url.endsWith("reel-audio.mp4") && c.mimeType === "audio/mp4"), "Probe must forward audio/mp4 candidate");
+  assert.ok(igProbedPayload.candidates.some(c => c.url.endsWith("reel-video.mp4") && c.mimeType === "video/mp4"), "Probe must forward video/mp4 candidate");
+
   console.log("PASS browser extension handoff, video sniffing, media probe, openMedia and cancellation");
 
   await exerciseContentScript();
@@ -313,7 +366,7 @@ async function exerciseContentScript() {
     return el;
   };
 
-  async function runPage({ pageUrl, host, path, title, sources, perfUrls, origin, requireSeedRetry, watchHtml }) {
+  async function runPage({ pageUrl, host, path, title, sources, perfUrls, origin, requireSeedRetry, watchHtml, jsonScripts }) {
     const docEl = makeEl("html", { connected: true });
     const srcEls = (sources || []).map(s => makeEl("source", {
       attrs: { src: s.src, type: s.type || "video/mp4", label: s.label || "", "data-res": s.res || "" }
@@ -359,6 +412,7 @@ async function exerciseContentScript() {
       }
     };
 
+    const scriptEls = (jsonScripts || []).map(textContent => makeEl("script", { textContent }));
     const documentMock = {
       documentElement: docEl,
       title,
@@ -366,7 +420,7 @@ async function exerciseContentScript() {
       createElement: tag => makeEl(tag),
       createElementNS: (_ns, tag) => makeEl(tag),
       addEventListener() {},
-      querySelectorAll: sel => sel === "video" ? [bigVideo, tinyVideo] : [],
+      querySelectorAll: sel => sel === "video" ? [bigVideo, tinyVideo] : sel === 'script[type="application/json"]' ? scriptEls : [],
       querySelector: () => null
     };
 
@@ -471,6 +525,31 @@ async function exerciseContentScript() {
   assert.equal(ytLoginSeed.sentMessages[1].seed.jsUrl, "/s/player/fixture/base.js");
   assert.ok(ytLoginSeed.sentMessages[1].seed.adaptiveFormats.some(f => f.itag === 251), "Audio format was dropped when >64 adaptive formats existed");
   assert.equal(ytLoginSeed.sentMessages[2].type, "flux-open-media");
+
+  const igDashXml =
+    '<MPD type="static"><Period>' +
+    '<AdaptationSet mimeType="video/mp4"><Representation id="v1" height="1080"><BaseURL>https://scontent.cdninstagram.com/v1080.mp4</BaseURL></Representation></AdaptationSet>' +
+    '<AdaptationSet mimeType="audio/mp4"><Representation id="a1"><BaseURL>https://scontent.cdninstagram.com/a128.mp4</BaseURL></Representation></AdaptationSet>' +
+    '</Period></MPD>';
+  const igPage = await runPage({
+    pageUrl: "https://www.instagram.com/reels/Dfm7bEoPH-c/",
+    host: "www.instagram.com",
+    path: "/reels/Dfm7bEoPH-c/",
+    title: "Instagram Reel",
+    sources: [],
+    jsonScripts: [JSON.stringify({
+      shortcode: "Dfm7bEoPH-c",
+      video_dash_manifest: igDashXml,
+      video_versions: [{ url: "https://scontent.cdninstagram.com/v720.mp4?bytestart=0&byteend=999", height: 720 }]
+    })]
+  });
+  assert.equal(igPage.sentMessages[0].type, "flux-probe-media");
+  assert.ok(igPage.sentMessages[0].candidates.some(c => c.url === "https://scontent.cdninstagram.com/a128.mp4" && c.mimeType === "audio/mp4"),
+    "Instagram inline DASH audio BaseURL must be collected");
+  assert.ok(igPage.sentMessages[0].candidates.some(c => c.url === "https://scontent.cdninstagram.com/v1080.mp4" && c.mimeType === "video/mp4" && c.height === 1080),
+    "Instagram inline DASH video BaseURL must be collected");
+  assert.ok(igPage.sentMessages[0].candidates.some(c => c.url === "https://scontent.cdninstagram.com/v720.mp4" && c.height === 720),
+    "Instagram video_versions URL should normalize byte-range parameters");
 
   // Verify thumbnail hover previews (Google Search, YouTube homepage/sidebar, link-wrapped thumbnails,
   // and compact muted preview loops) do not render a floating Download button, while real players do.

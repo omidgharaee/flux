@@ -4,7 +4,7 @@
         <div class="file-art @Display.FileIcon(Job.FileName)"><Icon Name="@Display.FileIcon(Job.FileName)" /></div>
         <div class="file-title">
             <h3 dir="auto" title="@Job.FileName">@Job.FileName</h3>
-            <span class="file-source" dir="ltr" title="@Job.Url">@Host</span>
+            <span class="file-source" dir="ltr" title="@Job.Url">@Host @if (Job.IsAppUpdate) { <span class="card-update-tag">@L.Get("AppUpdateReadyBadge")</span> }</span>
         </div>
         <span class="status status-@Job.Status.ToString().ToLowerInvariant()"><span class="status-dot"></span>@Display.Status(Job.Status)</span>
         <div class="file-actions">
@@ -86,12 +86,12 @@
     [Parameter] public EventCallback<string> OnShow { get; set; }
     [Parameter] public EventCallback<DownloadSnapshot> OnRedownload { get; set; }
     private bool Expanded;
-    private (Guid Id, DownloadStatus Status, long Downloaded, long? Total, long Speed, int Segments, string FileName, string? Error, string? Notice, DateTimeOffset? ScheduledAt, bool Expanded, string Lang)? _lastRendered;
+    private (Guid Id, DownloadStatus Status, long Downloaded, long? Total, long Speed, int Segments, string FileName, string? Error, string? Notice, DateTimeOffset? ScheduledAt, bool Expanded, string Lang, bool IsAppUpdate)? _lastRendered;
     private string Host => Uri.TryCreate(Job.Url, UriKind.Absolute, out var uri) ? uri.Host : "";
 
     protected override bool ShouldRender()
     {
-        var current = (Job.Id, Job.Status, Job.DownloadedBytes, Job.TotalBytes, (long)Job.BytesPerSecond, Job.Segments.Count, Job.FileName, Job.Error, Job.Notice, Job.ScheduledAt, Expanded, L.Culture.Name);
+        var current = (Job.Id, Job.Status, Job.DownloadedBytes, Job.TotalBytes, (long)Job.BytesPerSecond, Job.Segments.Count, Job.FileName, Job.Error, Job.Notice, Job.ScheduledAt, Expanded, L.Culture.Name, Job.IsAppUpdate);
         if (Expanded && Job.IsActive)
         {
             _lastRendered = current;

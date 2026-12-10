@@ -475,8 +475,59 @@ public static class YouTubeMedia
         }
     }
 
+    internal static async Task<bool> HasStreamAsync(string ffmpegPath, string mediaPath, string streamSelector, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(mediaPath) || !File.Exists(mediaPath)) return false;
+        var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpegPath) ?? Path.Combine(AppContext.BaseDirectory, "MediaTools"), "ffprobe.exe");
+        if (!File.Exists(ffprobe))
+            ffprobe = Path.Combine(AppContext.BaseDirectory, "MediaTools", "ffprobe.exe");
+        if (!File.Exists(ffprobe)) return true;
+
+        var info = new ProcessStartInfo(ffprobe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+        info.ArgumentList.Add("-v");
+        info.ArgumentList.Add("error");
+        info.ArgumentList.Add("-select_streams");
+        info.ArgumentList.Add(streamSelector);
+        info.ArgumentList.Add("-show_entries");
+        info.ArgumentList.Add("stream=codec_type");
+        info.ArgumentList.Add("-of");
+        info.ArgumentList.Add("csv=p=0");
+        info.ArgumentList.Add(mediaPath);
+
+        using var process = new Process { StartInfo = info };
+        token.ThrowIfCancellationRequested();
+        process.Start();
+        var errors = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEndAsync();
+        try
+        {
+            await process.WaitForExitAsync(token);
+            var stdout = (await Task.WhenAll(output, errors))[0];
+            return process.ExitCode == 0 && !string.IsNullOrWhiteSpace(stdout);
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                try { process.Kill(true); } catch (InvalidOperationException) { }
+                await process.WaitForExitAsync();
+            }
+        }
+    }
+
     internal static async Task<string> ConvertAsync(string ffmpeg, string first, string? second, bool mp3, string workDirectory, CancellationToken token, string? videoExtension = null)
     {
+        string audioMap = "0:a:0";
+        if (mp3)
+        {
+            if (second != null && await HasStreamAsync(ffmpeg, second, "a", token))
+                audioMap = "1:a:0";
+            else if (await HasStreamAsync(ffmpeg, first, "a", token))
+                audioMap = "0:a:0";
+            else
+                throw new InvalidDataException(L.Get("MediaNoAudioStream"));
+        }
+
         var ext = mp3 ? ".mp3" : string.IsNullOrWhiteSpace(videoExtension) ? ".mkv" : videoExtension;
         var final = Path.Combine(workDirectory, "media" + ext);
         var temporary = Path.Combine(workDirectory, "converting" + ext);
@@ -484,7 +535,7 @@ public static class YouTubeMedia
         void Add(params string[] args) { foreach (var arg in args) info.ArgumentList.Add(arg); }
         Add("-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file,pipe", "-i", first);
         if (second != null) Add("-protocol_whitelist", "file,pipe", "-i", second);
-        if (mp3) Add("-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "2");
+        if (mp3) Add("-map", audioMap, "-vn", "-c:a", "libmp3lame", "-q:a", "2");
         else { Add("-map", "0:v:0", "-map", second == null ? "0:a:0?" : "1:a:0?", "-c", "copy"); }
         Add(temporary);
         using var process = new Process { StartInfo = info };

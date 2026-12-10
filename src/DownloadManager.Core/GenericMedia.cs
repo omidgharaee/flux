@@ -2,6 +2,8 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -22,6 +24,11 @@ public static class GenericMedia
         ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".flv", ".f4v", ".wmv", ".asf",
         ".3gp", ".3g2", ".ogv", ".ogg", ".mpg", ".mpeg", ".m2v", ".ts", ".mts", ".m2ts",
         ".vob", ".rm", ".rmvb", ".divx", ".mxf"
+    };
+
+    internal static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp3", ".m4a", ".aac", ".opus", ".ogg", ".wav", ".flac", ".weba", ".mp4a"
     };
 
     private static readonly Dictionary<string, string> MimeExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -48,8 +55,23 @@ public static class GenericMedia
         ["video/mp2t"] = ".ts",
         ["video/dvd"] = ".vob",
         ["video/divx"] = ".divx",
-        ["application/mxf"] = ".mxf"
+        ["application/mxf"] = ".mxf",
+        ["audio/mp4"] = ".m4a",
+        ["audio/x-m4a"] = ".m4a",
+        ["audio/m4a"] = ".m4a",
+        ["audio/mpeg"] = ".mp3",
+        ["audio/mp3"] = ".mp3",
+        ["audio/aac"] = ".aac",
+        ["audio/webm"] = ".webm",
+        ["audio/ogg"] = ".ogg",
+        ["audio/opus"] = ".opus",
+        ["audio/wav"] = ".wav",
+        ["audio/x-wav"] = ".wav",
+        ["audio/flac"] = ".flac"
     };
+
+    private sealed record DirectMediaHint(string? BestAudioUrl, IReadOnlyList<string> SiblingUrls, long ExpiresAtTicks);
+    private static readonly ConcurrentDictionary<string, DirectMediaHint> DirectHintCache = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsSupportedChoice(string url, string? choice)
     {
@@ -60,14 +82,23 @@ public static class GenericMedia
         if ((choice.StartsWith("hls:", StringComparison.Ordinal) || choice.StartsWith("dash:", StringComparison.Ordinal)) &&
             int.TryParse(choice[(choice.IndexOf(':') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var h) && h is >= 0 and <= 16384)
             return true;
-        if (choice.StartsWith("direct:", StringComparison.Ordinal) &&
-            int.TryParse(choice[7..], NumberStyles.None, CultureInfo.InvariantCulture, out _))
+        if ((choice.StartsWith("direct:", StringComparison.Ordinal) || choice.StartsWith("mux:", StringComparison.Ordinal)) &&
+            int.TryParse(choice[(choice.IndexOf(':') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out _))
             return true;
         return false;
     }
 
     public static bool LooksLikeHlsUrl(string url) => UrlHasManifestExtension(url, ".m3u8");
     public static bool LooksLikeMpdUrl(string url) => UrlHasManifestExtension(url, ".mpd");
+    public static bool LooksLikeInstagramUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "http" or "https" &&
+        (uri.Host.Equals("instagram.com", StringComparison.OrdinalIgnoreCase) ||
+         uri.Host.EndsWith(".instagram.com", StringComparison.OrdinalIgnoreCase)) &&
+        (uri.AbsolutePath.Contains("/reel/", StringComparison.OrdinalIgnoreCase) ||
+         uri.AbsolutePath.Contains("/reels/", StringComparison.OrdinalIgnoreCase) ||
+         uri.AbsolutePath.Contains("/p/", StringComparison.OrdinalIgnoreCase) ||
+         uri.AbsolutePath.Contains("/tv/", StringComparison.OrdinalIgnoreCase));
 
     private static bool UrlHasManifestExtension(string url, string ext) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
@@ -92,6 +123,51 @@ public static class GenericMedia
         var title = CleanTitle(request.Title, primaryUrl);
         var candidates = CollectCandidates(request, primaryUrl);
 
+        var (directChoices, bestAudioUrl, hlsChoices, hlsUrl, hlsError, mpdChoices, mpdUrl, mpdError) =
+            await ProbeAllCandidatesAsync(candidates, referrer ?? primaryUrl, http, token);
+
+        var instagramPageUrl = LooksLikeInstagramUrl(primaryUrl) ? primaryUrl
+            : (!string.IsNullOrWhiteSpace(request.PageUrl) && LooksLikeInstagramUrl(request.PageUrl) ? request.PageUrl.Trim()
+            : (referrer != null && LooksLikeInstagramUrl(referrer) ? referrer : null));
+
+        if (instagramPageUrl != null &&
+            ((directChoices.Count == 0 && hlsChoices.Count == 0 && mpdChoices.Count == 0) ||
+             (directChoices.Count > 0 && bestAudioUrl == null && hlsChoices.Count == 0 && mpdChoices.Count == 0)))
+        {
+            var (igTitle, igCandidates) = await TryExtractInstagramMediaAsync(instagramPageUrl, http, token);
+            if (!string.IsNullOrWhiteSpace(igTitle) && (string.IsNullOrWhiteSpace(request.Title) || title == CleanTitle(null, primaryUrl)))
+                title = CleanTitle(igTitle, instagramPageUrl);
+
+            if (igCandidates.Count > 0)
+            {
+                var merged = MergeCandidates(candidates, igCandidates);
+                var igResult = await ProbeAllCandidatesAsync(merged, instagramPageUrl, http, token);
+                if (igResult.DirectChoices.Count > 0 || igResult.HlsChoices.Count > 0 || igResult.MpdChoices.Count > 0 || igResult.BestAudioUrl != null)
+                    (directChoices, bestAudioUrl, hlsChoices, hlsUrl, hlsError, mpdChoices, mpdUrl, mpdError) = igResult;
+            }
+        }
+
+        if (directChoices.Count >= 2 && hlsChoices.Count <= 2 && mpdChoices.Count <= 2)
+            return new(true, title, directChoices[0].Url ?? primaryUrl, AppendMp3(directChoices, bestAudioUrl ?? directChoices[0].Url ?? primaryUrl));
+
+        if (hlsChoices.Count > 0 && hlsUrl != null)
+            return new(true, title, hlsUrl, hlsChoices);
+
+        if (mpdChoices.Count > 0 && mpdUrl != null)
+            return new(true, title, mpdUrl, mpdChoices);
+
+        if (directChoices.Count > 0)
+            return new(true, title, directChoices[0].Url ?? primaryUrl, AppendMp3(directChoices, bestAudioUrl ?? directChoices[0].Url ?? primaryUrl));
+
+        if (bestAudioUrl != null)
+            return new(true, title, bestAudioUrl, [new("mp3", "MP3 · " + L.Get("AudioOnly"), null, bestAudioUrl, ".mp3")]);
+
+        return new(false, title, primaryUrl, [], hlsError ?? mpdError ?? L.Get("GenericMediaFailed"));
+    }
+
+    private static async Task<(List<MediaChoice> DirectChoices, string? BestAudioUrl, IReadOnlyList<MediaChoice> HlsChoices, string? HlsUrl, string? HlsError, IReadOnlyList<MediaChoice> MpdChoices, string? MpdUrl, string? MpdError)>
+        ProbeAllCandidatesAsync(List<MediaCandidate> candidates, string? referrer, HttpClient http, CancellationToken token)
+    {
         var hlsCandidates = candidates
             .Where(c => LooksLikeHlsUrl(c.Url) || (c.MimeType?.Contains("mpegurl", StringComparison.OrdinalIgnoreCase) == true))
             .OrderByDescending(c => c.Url.Contains("master", StringComparison.OrdinalIgnoreCase) || c.Url.Contains("playlist", StringComparison.OrdinalIgnoreCase))
@@ -108,7 +184,7 @@ public static class GenericMedia
             .Where(c => !LooksLikeHlsUrl(c.Url) && !LooksLikeMpdUrl(c.Url) &&
                         c.MimeType?.Contains("mpegurl", StringComparison.OrdinalIgnoreCase) != true &&
                         c.MimeType?.Contains("dash+xml", StringComparison.OrdinalIgnoreCase) != true)
-            .Take(12)
+            .Take(16)
             .ToArray();
 
         var directTask = ProbeDirectCandidatesAsync(directCandidates, referrer, http, token);
@@ -117,23 +193,10 @@ public static class GenericMedia
 
         await Task.WhenAll(directTask, hlsTask, mpdTask);
 
-        var directChoices = await directTask;
+        var (directChoices, bestAudioUrl) = await directTask;
         var (hlsChoices, hlsUrl, hlsError) = await hlsTask;
         var (mpdChoices, mpdUrl, mpdError) = await mpdTask;
-
-        if (directChoices.Count >= 2 && hlsChoices.Count <= 2 && mpdChoices.Count <= 2)
-            return new(true, title, directChoices[0].Url ?? primaryUrl, AppendMp3(directChoices, directChoices[0].Url ?? primaryUrl));
-
-        if (hlsChoices.Count > 0 && hlsUrl != null)
-            return new(true, title, hlsUrl, hlsChoices);
-
-        if (mpdChoices.Count > 0 && mpdUrl != null)
-            return new(true, title, mpdUrl, mpdChoices);
-
-        if (directChoices.Count > 0)
-            return new(true, title, directChoices[0].Url ?? primaryUrl, AppendMp3(directChoices, directChoices[0].Url ?? primaryUrl));
-
-        return new(false, title, primaryUrl, [], hlsError ?? mpdError ?? L.Get("GenericMediaFailed"));
+        return (directChoices, bestAudioUrl, hlsChoices, hlsUrl, hlsError, mpdChoices, mpdUrl, mpdError);
     }
 
     public static async Task<string> DownloadAsync(
@@ -151,21 +214,37 @@ public static class GenericMedia
         Directory.CreateDirectory(workDirectory);
 
         var validReferrer = FirstValidHttpUrl(referrer, null);
+        if (LooksLikeInstagramUrl(url))
+        {
+            var inspected = await InspectAsync(new(url, PageUrl: url, Referrer: validReferrer), http, token);
+            if (!inspected.Ok || inspected.Choices.Count == 0)
+                throw new InvalidDataException(inspected.Error ?? L.Get("GenericMediaFailed"));
+
+            var chosen = selection == "mp3"
+                ? inspected.Choices.FirstOrDefault(c => c.Id == "mp3")
+                : selection == "best"
+                    ? inspected.Choices.FirstOrDefault(c => c.Id != "mp3")
+                    : inspected.Choices.FirstOrDefault(c => c.Id == selection)
+                      ?? inspected.Choices.FirstOrDefault(c => c.Id != "mp3");
+
+            if (string.IsNullOrWhiteSpace(chosen?.Url))
+                throw new InvalidDataException(L.Get("GenericMediaFailed"));
+
+            validReferrer ??= inspected.MediaUrl;
+            url = chosen.Url;
+            selection = chosen.Id;
+        }
+
         if (LooksLikeMpdUrl(url) || selection.StartsWith("dash:", StringComparison.Ordinal))
             return await DownloadMpdAsync(url, selection, workDirectory, validReferrer, ffmpeg, http, progress, token, connections);
 
         if (!LooksLikeHlsUrl(url) && !selection.StartsWith("hls:", StringComparison.Ordinal))
         {
+            if (selection.StartsWith("mux:", StringComparison.Ordinal))
+                return await DownloadMuxedDirectAsync(url, validReferrer, workDirectory, ffmpeg, http, progress, token);
+
             if (selection != "mp3") throw new InvalidDataException(L.Get("InvalidMediaChoice"));
-            var sourcePath = await DownloadDirectSourceAsync(url, validReferrer, workDirectory, http, progress, token);
-            try
-            {
-                return await YouTubeMedia.ConvertAsync(ffmpeg, sourcePath, null, mp3: true, workDirectory, token, ".mp3");
-            }
-            finally
-            {
-                try { if (File.Exists(sourcePath)) File.Delete(sourcePath); } catch { }
-            }
+            return await DownloadDirectMp3Async(url, validReferrer, workDirectory, ffmpeg, http, progress, token);
         }
 
         var manifestText = await YouTubeHls.ReadAsync(http, url, token, allowAnyHost: true, referrer: validReferrer);
@@ -680,14 +759,14 @@ public static class GenericMedia
         return ([], null, lastError);
     }
 
-    private static async Task<List<MediaChoice>> ProbeDirectCandidatesAsync(
+    private static async Task<(List<MediaChoice> Choices, string? BestAudioUrl)> ProbeDirectCandidatesAsync(
         MediaCandidate[] directCandidates,
         string? referrer,
         HttpClient http,
         CancellationToken token)
     {
-        if (directCandidates.Length == 0) return [];
-        var probed = new List<(MediaCandidate Candidate, long? Size, string Ext, int Height, int Index)>();
+        if (directCandidates.Length == 0) return ([], null);
+        var probed = new List<(MediaCandidate Candidate, long? Size, string Ext, int Height, bool IsAudio, int Index)>();
         var gate = new object();
 
         await Parallel.ForEachAsync(directCandidates.Select((c, i) => (Candidate: c, Index: i)),
@@ -704,45 +783,190 @@ public static class GenericMedia
                     if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.PartialContent) return;
 
                     var contentType = response.Content.Headers.ContentType?.MediaType ?? "";
-                    if (contentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) ||
-                        contentType.Contains("html", StringComparison.OrdinalIgnoreCase) ||
-                        contentType.Contains("json", StringComparison.OrdinalIgnoreCase) ||
-                        contentType.Contains("javascript", StringComparison.OrdinalIgnoreCase))
+                    if (IsRejectedContentType(contentType))
                         return;
 
-                    var ext = GuessExtension(entry.Candidate.Url, contentType);
-                    if (ext == "" && !contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase) && !contentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
+                    var effectiveMime = !string.IsNullOrWhiteSpace(contentType) ? contentType : (entry.Candidate.MimeType ?? "");
+                    var ext = GuessExtension(entry.Candidate.Url, effectiveMime);
+                    if (ext == "" && !effectiveMime.StartsWith("video/", StringComparison.OrdinalIgnoreCase) && !effectiveMime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
                         return;
-                    if (ext == "") ext = ".mp4";
+                    if (ext == "") ext = IsAudioCandidate(entry.Candidate.Url, contentType, entry.Candidate.MimeType, ext) ? ".m4a" : ".mp4";
 
                     long? totalSize = response.StatusCode == HttpStatusCode.PartialContent
                         ? response.Content.Headers.ContentRange?.Length
                         : response.Content.Headers.ContentLength;
                     if (totalSize is < 512) return;
 
-                    var height = entry.Candidate.Height ?? ExtractHeight(entry.Candidate.Label) ?? ExtractHeight(entry.Candidate.Url) ?? 0;
-                    lock (gate) probed.Add((entry.Candidate, totalSize, ext, height, entry.Index));
+                    var isAudio = IsAudioCandidate(entry.Candidate.Url, contentType, entry.Candidate.MimeType, ext);
+                    var height = isAudio ? 0 : (entry.Candidate.Height ?? ExtractHeight(entry.Candidate.Label) ?? ExtractHeight(entry.Candidate.Url) ?? 0);
+                    lock (gate) probed.Add((entry.Candidate, totalSize, ext, height, isAudio, entry.Index));
                 }
                 catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or InvalidDataException) { }
             });
 
-        var ordered = probed
+        var audios = probed
+            .Where(p => p.IsAudio)
+            .OrderByDescending(p => p.Size ?? 0)
+            .ThenBy(p => p.Index)
+            .ToArray();
+
+        var videos = probed
+            .Where(p => !p.IsAudio)
             .OrderByDescending(p => p.Height)
             .ThenByDescending(p => p.Size ?? 0)
             .ThenBy(p => p.Index)
             .ToArray();
 
-        var results = new List<MediaChoice>(ordered.Length);
-        for (var i = 0; i < ordered.Length; i++)
+        var bestAudioUrl = audios.FirstOrDefault().Candidate?.Url;
+        var allSiblingUrls = audios.Select(a => a.Candidate.Url)
+            .Concat(videos.Select(v => v.Candidate.Url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (allSiblingUrls.Length > 0)
         {
-            var item = ordered[i];
+            CacheDirectHint(referrer, bestAudioUrl, allSiblingUrls);
+            foreach (var v in videos)
+                CacheDirectHint(v.Candidate.Url, bestAudioUrl, allSiblingUrls);
+        }
+
+        var idPrefix = bestAudioUrl != null ? "mux:" : "direct:";
+        var results = new List<MediaChoice>(videos.Length);
+        for (var i = 0; i < videos.Length; i++)
+        {
+            var item = videos[i];
             var extTag = item.Ext.TrimStart('.').ToUpperInvariant();
             var label = item.Height > 0
                 ? $"{item.Height}p · {extTag}"
                 : !string.IsNullOrWhiteSpace(item.Candidate.Label) ? $"{item.Candidate.Label.Trim()} · {extTag}" : $"{L.Get("BestVideoQuality")} ({extTag})";
-            results.Add(new($"direct:{i}", label, item.Size, item.Candidate.Url, item.Ext));
+            results.Add(new(idPrefix + i, label, item.Size, item.Candidate.Url, item.Ext));
         }
-        return results;
+        return (results, bestAudioUrl);
+    }
+
+    private static async Task<string> DownloadMuxedDirectAsync(
+        string url,
+        string? referrer,
+        string workDirectory,
+        string ffmpeg,
+        HttpClient http,
+        Action<long, long?> progress,
+        CancellationToken token)
+    {
+        var hint = GetDirectHint(url) ?? GetDirectHint(referrer);
+        var audioUrl = hint?.BestAudioUrl;
+        if (audioUrl == null && referrer != null && LooksLikeInstagramUrl(referrer))
+        {
+            var (_, igCands) = await TryExtractInstagramMediaAsync(referrer, http, token);
+            if (igCands.Count > 0)
+            {
+                var (_, foundAudio) = await ProbeDirectCandidatesAsync(igCands.ToArray(), referrer, http, token);
+                audioUrl = foundAudio;
+            }
+        }
+
+        var videoPath = await DownloadDirectSourceAsync(url, referrer, workDirectory, http, progress, token, "video.bin");
+        string? audioPath = null;
+        try
+        {
+            var hasAudio = await YouTubeMedia.HasStreamAsync(ffmpeg, videoPath, "a", token);
+            if (!hasAudio && !string.IsNullOrWhiteSpace(audioUrl) && !string.Equals(audioUrl, url, StringComparison.OrdinalIgnoreCase))
+            {
+                long videoSize = new FileInfo(videoPath).Length;
+                audioPath = await DownloadDirectSourceAsync(
+                    audioUrl,
+                    referrer,
+                    workDirectory,
+                    http,
+                    (b, t) => progress(videoSize + b, t.HasValue ? videoSize + t.Value : null),
+                    token,
+                    "audio.bin");
+                return await ConvertToOutputAsync(ffmpeg, videoPath, audioPath, mp3: false, workDirectory, token);
+            }
+
+            var ext = GuessExtension(url, "");
+            if (string.IsNullOrEmpty(ext) || AudioExtensions.Contains(ext)) ext = ".mp4";
+            var finalPath = Path.Combine(workDirectory, "media" + ext);
+            File.Move(videoPath, finalPath, true);
+            return finalPath;
+        }
+        finally
+        {
+            try { if (File.Exists(videoPath)) File.Delete(videoPath); } catch { }
+            try { if (audioPath != null && File.Exists(audioPath)) File.Delete(audioPath); } catch { }
+        }
+    }
+
+    private static async Task<string> DownloadDirectMp3Async(
+        string url,
+        string? referrer,
+        string workDirectory,
+        string ffmpeg,
+        HttpClient http,
+        Action<long, long?> progress,
+        CancellationToken token)
+    {
+        var sourcePath = await DownloadDirectSourceAsync(url, referrer, workDirectory, http, progress, token, "source.bin");
+        var extraFiles = new List<string>();
+        try
+        {
+            if (await YouTubeMedia.HasStreamAsync(ffmpeg, sourcePath, "a", token))
+                return await YouTubeMedia.ConvertAsync(ffmpeg, sourcePath, null, mp3: true, workDirectory, token, ".mp3");
+
+            var candidatesToTry = new List<string>();
+            var hint = GetDirectHint(url) ?? GetDirectHint(referrer);
+            if (hint != null)
+            {
+                if (!string.IsNullOrWhiteSpace(hint.BestAudioUrl))
+                    candidatesToTry.Add(hint.BestAudioUrl);
+                foreach (var sibling in hint.SiblingUrls)
+                {
+                    if (!candidatesToTry.Contains(sibling, StringComparer.OrdinalIgnoreCase))
+                        candidatesToTry.Add(sibling);
+                }
+            }
+
+            if (candidatesToTry.Count == 0 && referrer != null && LooksLikeInstagramUrl(referrer))
+            {
+                var (_, igCands) = await TryExtractInstagramMediaAsync(referrer, http, token);
+                if (igCands.Count > 0)
+                {
+                    var (_, foundAudio) = await ProbeDirectCandidatesAsync(igCands.ToArray(), referrer, http, token);
+                    if (!string.IsNullOrWhiteSpace(foundAudio))
+                        candidatesToTry.Add(foundAudio);
+                    foreach (var c in igCands)
+                    {
+                        if (!candidatesToTry.Contains(c.Url, StringComparer.OrdinalIgnoreCase))
+                            candidatesToTry.Add(c.Url);
+                    }
+                }
+            }
+
+            var idx = 0;
+            foreach (var altUrl in candidatesToTry)
+            {
+                if (string.Equals(altUrl, url, StringComparison.OrdinalIgnoreCase) || LooksLikeHlsUrl(altUrl) || LooksLikeMpdUrl(altUrl))
+                    continue;
+                try
+                {
+                    var altPath = await DownloadDirectSourceAsync(altUrl, referrer, workDirectory, http, progress, token, $"alt_{idx++}.bin");
+                    extraFiles.Add(altPath);
+                    if (await YouTubeMedia.HasStreamAsync(ffmpeg, altPath, "a", token))
+                        return await YouTubeMedia.ConvertAsync(ffmpeg, altPath, null, mp3: true, workDirectory, token, ".mp3");
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TimeoutException or InvalidDataException) { }
+            }
+
+            throw new InvalidDataException(L.Get("MediaNoAudioStream"));
+        }
+        finally
+        {
+            try { if (File.Exists(sourcePath)) File.Delete(sourcePath); } catch { }
+            foreach (var f in extraFiles)
+            {
+                try { if (File.Exists(f)) File.Delete(f); } catch { }
+            }
+        }
     }
 
     private static IReadOnlyList<MediaChoice> AppendMp3(List<MediaChoice> videoChoices, string url)
@@ -753,45 +977,295 @@ public static class GenericMedia
         return list;
     }
 
-    private static async Task<string> DownloadDirectSourceAsync(string url, string? referrer, string workDirectory, HttpClient http, Action<long, long?> progress, CancellationToken token)
+    private static async Task<string> DownloadDirectSourceAsync(
+        string url,
+        string? referrer,
+        string workDirectory,
+        HttpClient http,
+        Action<long, long?> progress,
+        CancellationToken token,
+        string fileName = "source.bin")
     {
-        var path = Path.Combine(workDirectory, "source.bin");
+        var path = Path.Combine(workDirectory, fileName);
         var tempPath = path + ".part";
         var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
         try
         {
-            using var request = CreateGenericRequest(HttpMethod.Get, url, referrer);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(30));
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            TransferRetry.EnsureSuccess(response);
-            var total = response.Content.Headers.ContentLength;
-            await using var stream = await response.Content.ReadAsStreamAsync(token);
-            await using (var output = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.Read, 128 * 1024, FileOptions.Asynchronous))
+            for (var attempt = 0; ; attempt++)
             {
-                long downloaded = 0;
-                while (true)
+                try
                 {
-                    timeout.CancelAfter(TimeSpan.FromSeconds(45));
-                    int read;
-                    try { read = await stream.ReadAsync(buffer, timeout.Token); }
-                    catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException(L.Get("IdleTimeout")); }
-                    catch (IOException ex) { throw new HttpRequestException(L.Get("NetworkReadFailed"), ex); }
-                    if (read == 0) break;
-                    await output.WriteAsync(buffer.AsMemory(0, read), token);
-                    downloaded += read;
-                    progress(downloaded, total);
+                    using var request = CreateGenericRequest(HttpMethod.Get, url, referrer);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                    using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                    TransferRetry.EnsureSuccess(response);
+
+                    var contentType = response.Content.Headers.ContentType?.MediaType ?? "";
+                    if (IsRejectedContentType(contentType))
+                        throw new InvalidDataException(L.Get("GenericMediaFailed"));
+
+                    var total = response.Content.Headers.ContentLength;
+                    await using var stream = await response.Content.ReadAsStreamAsync(token);
+                    await using (var output = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.Read, 128 * 1024, FileOptions.Asynchronous))
+                    {
+                        long downloaded = 0;
+                        while (true)
+                        {
+                            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+                            int read;
+                            try { read = await stream.ReadAsync(buffer, timeout.Token); }
+                            catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException(L.Get("IdleTimeout")); }
+                            catch (IOException ex) { throw new HttpRequestException(L.Get("NetworkReadFailed"), ex); }
+                            if (read == 0) break;
+                            await output.WriteAsync(buffer.AsMemory(0, read), token);
+                            downloaded += read;
+                            progress(downloaded, total);
+                        }
+                        if (downloaded == 0)
+                            throw new HttpRequestException(L.Get("NetworkReadFailed"));
+                        await output.FlushAsync(token);
+                    }
+                    File.Move(tempPath, path, true);
+                    return path;
                 }
-                await output.FlushAsync(token);
+                catch (Exception ex) when (attempt < 2 && TransferRetry.IsTransient(ex, token))
+                {
+                    if (File.Exists(tempPath)) File.Delete(tempPath);
+                    await Task.Delay(TransferRetry.GetDelay(attempt, TimeSpan.FromMilliseconds(350), ex), token);
+                }
             }
-            File.Move(tempPath, path, true);
-            return path;
         }
         finally
         {
             if (File.Exists(tempPath)) File.Delete(tempPath);
             ArrayPool<byte>.Shared.Return(buffer);
         }
+    }
+
+    private static bool IsRejectedContentType(string contentType) =>
+        contentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) ||
+        contentType.Contains("html", StringComparison.OrdinalIgnoreCase) ||
+        contentType.Contains("json", StringComparison.OrdinalIgnoreCase) ||
+        contentType.Contains("xml", StringComparison.OrdinalIgnoreCase) ||
+        contentType.Contains("javascript", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAudioCandidate(string url, string contentType, string? candidateMime, string ext)
+    {
+        if (contentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ||
+            candidateMime?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true ||
+            AudioExtensions.Contains(ext))
+            return true;
+
+        var efg = TryDecodeMetaEfg(url);
+        return efg != null &&
+               (efg.Contains("_audio", StringComparison.OrdinalIgnoreCase) ||
+                efg.Contains("\"audio\"", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string? TryDecodeMetaEfg(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Query))
+            return null;
+        var match = Regex.Match(uri.Query, @"(?:^|[?&])efg=([^&]+)", RegexOptions.IgnoreCase);
+        if (!match.Success) return null;
+        try
+        {
+            var raw = Uri.UnescapeDataString(match.Groups[1].Value).Replace('-', '+').Replace('_', '/');
+            var pad = (4 - raw.Length % 4) % 4;
+            if (pad > 0) raw = raw.PadRight(raw.Length + pad, '=');
+            return Encoding.UTF8.GetString(Convert.FromBase64String(raw));
+        }
+        catch { return null; }
+    }
+
+    private static void CacheDirectHint(string? key, string? bestAudioUrl, IReadOnlyList<string> siblingUrls)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return;
+        if (DirectHintCache.Count >= 256)
+        {
+            var now = DateTime.UtcNow.Ticks;
+            foreach (var k in DirectHintCache.Where(kv => kv.Value.ExpiresAtTicks <= now).Select(kv => kv.Key).ToArray())
+                DirectHintCache.TryRemove(k, out _);
+            if (DirectHintCache.Count >= 256)
+                DirectHintCache.Clear();
+        }
+        DirectHintCache[key.Trim()] = new(bestAudioUrl, siblingUrls, DateTime.UtcNow.AddMinutes(30).Ticks);
+    }
+
+    private static DirectMediaHint? GetDirectHint(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        if (DirectHintCache.TryGetValue(key.Trim(), out var entry))
+        {
+            if (entry.ExpiresAtTicks > DateTime.UtcNow.Ticks) return entry;
+            DirectHintCache.TryRemove(key.Trim(), out _);
+        }
+        return null;
+    }
+
+    private static List<MediaCandidate> MergeCandidates(List<MediaCandidate> existing, List<MediaCandidate> extra)
+    {
+        var seen = new HashSet<string>(existing.Select(c => c.Url), StringComparer.OrdinalIgnoreCase);
+        var merged = new List<MediaCandidate>(existing.Count + extra.Count);
+        merged.AddRange(existing);
+        foreach (var c in extra)
+        {
+            if (merged.Count >= 24) break;
+            if (seen.Add(c.Url)) merged.Add(c);
+        }
+        return merged;
+    }
+
+    internal static async Task<(string? Title, List<MediaCandidate> Candidates)> TryExtractInstagramMediaAsync(
+        string pageUrl,
+        HttpClient http,
+        CancellationToken token)
+    {
+        var urls = new List<string> { pageUrl };
+        if (Uri.TryCreate(pageUrl, UriKind.Absolute, out var uri))
+        {
+            var cleanPath = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+            if (cleanPath.Length > uri.GetLeftPart(UriPartial.Authority).Length)
+            {
+                if (!string.Equals(cleanPath + "/", pageUrl, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(cleanPath, pageUrl, StringComparison.OrdinalIgnoreCase))
+                    urls.Add(cleanPath + "/");
+                if (!cleanPath.EndsWith("/embed/captioned", StringComparison.OrdinalIgnoreCase))
+                    urls.Add(cleanPath + "/embed/captioned/");
+            }
+        }
+
+        string? foundTitle = null;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var results = new List<MediaCandidate>();
+
+        foreach (var targetUrl in urls.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var req = CreateGenericRequest(HttpMethod.Get, targetUrl, "https://www.instagram.com/");
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, timeout.Token);
+                if (!resp.IsSuccessStatusCode) continue;
+
+                var html = await resp.Content.ReadAsStringAsync(timeout.Token);
+                var (title, extracted) = ExtractInstagramFromHtml(html, targetUrl);
+                if (string.IsNullOrWhiteSpace(foundTitle) && !string.IsNullOrWhiteSpace(title))
+                    foundTitle = title;
+
+                foreach (var c in extracted)
+                {
+                    if (seen.Add(c.Url)) results.Add(c);
+                }
+                if (results.Count > 0) break;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException) { }
+        }
+
+        return (foundTitle, results);
+    }
+
+    internal static (string? Title, List<MediaCandidate> Candidates) ExtractInstagramFromHtml(string html, string baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return (null, []);
+        string? title = null;
+        var titleMatch = Regex.Match(html, @"<meta[^>]+property=[""']og:title[""'][^>]+content=[""']([^""']+)[""']", RegexOptions.IgnoreCase);
+        if (!titleMatch.Success)
+            titleMatch = Regex.Match(html, @"<meta[^>]+content=[""']([^""']+)[""'][^>]+property=[""']og:title[""']", RegexOptions.IgnoreCase);
+        if (!titleMatch.Success)
+            titleMatch = Regex.Match(html, @"<title[^>]*>([^<]+)</title>", RegexOptions.IgnoreCase);
+        if (titleMatch.Success)
+            title = WebUtility.HtmlDecode(titleMatch.Groups[1].Value).Trim();
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<MediaCandidate>();
+        void Add(string? url, int? height, string? mime)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return;
+            var decoded = WebUtility.HtmlDecode(url).Trim();
+            if (!Uri.TryCreate(decoded, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return;
+            if (seen.Add(u.AbsoluteUri))
+                list.Add(new(u.AbsoluteUri, height > 0 ? $"{height}p" : null, height, mime));
+        }
+
+        foreach (Match m in Regex.Matches(html, @"""video_dash_manifest""\s*:\s*""((?:\\.|[^""\\])+)""", RegexOptions.IgnoreCase))
+        {
+            var mpdXml = UnescapeJsonString(m.Groups[1].Value);
+            if (string.IsNullOrWhiteSpace(mpdXml) || !mpdXml.Contains("<MPD", StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                var (videos, audios) = ParseMpd(mpdXml, baseUrl);
+                foreach (var a in audios)
+                    if (a.DirectUrl != null) Add(a.DirectUrl, null, "audio/mp4");
+                foreach (var v in videos)
+                    if (v.DirectUrl != null) Add(v.DirectUrl, v.Height > 0 ? v.Height : null, "video/mp4");
+            }
+            catch { }
+        }
+
+        foreach (Match m in Regex.Matches(html, @"""video_versions""\s*:\s*\[", RegexOptions.IgnoreCase))
+        {
+            var arrJson = ExtractBalancedBracket(html, m.Index + m.Length - 1, '[', ']');
+            if (arrJson == null) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(arrJson);
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("url", out var urlProp) || urlProp.ValueKind != JsonValueKind.String) continue;
+                    int? h = item.TryGetProperty("height", out var hProp) && hProp.TryGetInt32(out var hVal) && hVal > 0 ? hVal : null;
+                    Add(urlProp.GetString(), h, "video/mp4");
+                }
+            }
+            catch { }
+        }
+
+        foreach (Match m in Regex.Matches(html, @"<meta[^>]+property=[""']og:video(?::secure_url)?[""'][^>]+content=[""']([^""']+)[""']", RegexOptions.IgnoreCase))
+            Add(m.Groups[1].Value, null, "video/mp4");
+        foreach (Match m in Regex.Matches(html, @"<meta[^>]+content=[""']([^""']+)[""'][^>]+property=[""']og:video(?::secure_url)?[""']", RegexOptions.IgnoreCase))
+            Add(m.Groups[1].Value, null, "video/mp4");
+
+        if (list.Count == 0)
+        {
+            foreach (Match m in Regex.Matches(html, @"""video_url""\s*:\s*""((?:\\.|[^""\\])+)""", RegexOptions.IgnoreCase))
+                Add(UnescapeJsonString(m.Groups[1].Value), null, "video/mp4");
+        }
+
+        return (title, list);
+    }
+
+    private static string? UnescapeJsonString(string raw)
+    {
+        try { return JsonSerializer.Deserialize<string>("\"" + raw + "\""); }
+        catch { return null; }
+    }
+
+    private static string? ExtractBalancedBracket(string text, int startIdx, char open, char close)
+    {
+        if (startIdx < 0 || startIdx >= text.Length || text[startIdx] != open) return null;
+        var depth = 0;
+        var inString = false;
+        var escaped = false;
+        for (var i = startIdx; i < text.Length && i - startIdx < 64 * 1024; i++)
+        {
+            var ch = text[i];
+            if (inString)
+            {
+                if (escaped) escaped = false;
+                else if (ch == '\\') escaped = true;
+                else if (ch == '"') inString = false;
+            }
+            else
+            {
+                if (ch == '"') inString = true;
+                else if (ch == open) depth++;
+                else if (ch == close && --depth == 0)
+                    return text[startIdx..(i + 1)];
+            }
+        }
+        return null;
     }
 
     private static List<MediaCandidate> CollectCandidates(MediaProbeRequest request, string primaryUrl)
@@ -809,7 +1283,7 @@ public static class GenericMedia
         {
             foreach (var c in request.Candidates)
             {
-                if (list.Count >= 16) break;
+                if (list.Count >= 24) break;
                 TryAdd(c.Url, c.Label, c.Height, c.MimeType);
             }
         }
@@ -852,7 +1326,7 @@ public static class GenericMedia
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
             var ext = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-            if (VideoExtensions.Contains(ext)) return ext;
+            if (VideoExtensions.Contains(ext) || AudioExtensions.Contains(ext)) return ext;
         }
         return "";
     }

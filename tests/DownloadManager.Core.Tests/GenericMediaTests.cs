@@ -114,6 +114,19 @@ internal static class GenericMediaTests
             "-f", "lavfi", "-i", "sine=frequency=600:duration=0.4",
             "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", "clip-1080.mkv");
 
+        // 4. Split fMP4 video-only & audio-only streams (Instagram/Meta DASH direct stream pattern)
+        await RunFfmpegAsync(ffmpeg, directWork,
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=teal:s=720x1280:d=0.6",
+            "-an", "-c:v", "libx264", "-preset", "ultrafast",
+            "-movflags", "frag_keyframe+empty_moov", "split-video-only.mp4");
+
+        await RunFfmpegAsync(ffmpeg, directWork,
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "sine=frequency=480:duration=0.6",
+            "-vn", "-c:a", "aac",
+            "-movflags", "frag_keyframe+empty_moov", "split-audio-only.mp4");
+
         var hlsFiles = Directory.GetFiles(hlsWork).ToDictionary(p => Path.GetFileName(p), File.ReadAllBytes);
         var dashFiles = Directory.GetFiles(dashWork).ToDictionary(p => Path.GetFileName(p), File.ReadAllBytes);
         var directFiles = Directory.GetFiles(directWork).ToDictionary(p => Path.GetFileName(p), File.ReadAllBytes);
@@ -172,11 +185,13 @@ internal static class GenericMediaTests
             if (path.StartsWith("/direct/", StringComparison.Ordinal) &&
                 directFiles.TryGetValue(path["/direct/".Length..], out var directBytes))
             {
-                context.Response.ContentType = path.EndsWith(".webm", StringComparison.Ordinal)
-                    ? "video/webm"
-                    : path.EndsWith(".mkv", StringComparison.Ordinal)
-                        ? "video/x-matroska"
-                        : "video/mp4";
+                context.Response.ContentType = path == "/direct/split-audio-only.mp4"
+                    ? "audio/mp4"
+                    : path.EndsWith(".webm", StringComparison.Ordinal)
+                        ? "video/webm"
+                        : path.EndsWith(".mkv", StringComparison.Ordinal)
+                            ? "video/x-matroska"
+                            : "video/mp4";
                 await ServeWithRangeAsync(context, directBytes);
                 return;
             }
@@ -330,6 +345,108 @@ internal static class GenericMediaTests
                 Check(new FileInfo(mp3Done.DestinationPath).Length > 0 && mp3Done.DestinationPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase),
                     "Direct video to MP3 conversion failed");
                 Check(missingReferrerHits.IsEmpty, "Referrer header missing on direct requests: " + string.Join(", ", missingReferrerHits));
+            });
+
+            await test("Split direct video + audio streams mux video and extract MP3 cleanly", async () =>
+            {
+                var splitRoot = Path.Combine(root, "split-test");
+                using var http = new HttpClient();
+                await using var engine = new DownloadEngine(
+                    new EngineOptions(Path.Combine(splitRoot, "state"), Path.Combine(splitRoot, "out")) { RetryDelay = TimeSpan.FromMilliseconds(20) });
+                await engine.InitializeAsync();
+
+                var efgAudio = Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"vencode_tag\":\"dash_stereo_128k_frag_2_audio\"}"));
+                var splitProbe = await GenericMedia.InspectAsync(
+                    new MediaProbeRequest(
+                        origin + "/protected/direct/split-video-only.mp4",
+                        Title: "Instagram Split Reel",
+                        Referrer: expectedReferrer,
+                        Candidates:
+                        [
+                            new(origin + "/protected/direct/split-video-only.mp4", Height: 1280, MimeType: "video/mp4"),
+                            new(origin + "/protected/direct/split-audio-only.mp4?efg=" + Uri.EscapeDataString(efgAudio), MimeType: "audio/mp4")
+                        ]),
+                    http,
+                    CancellationToken.None);
+
+                Check(splitProbe.Ok && splitProbe.Choices.Count == 2, $"Expected mux:0 and mp3 choices, got {splitProbe.Choices.Count}");
+                Check(splitProbe.Choices[0].Id == "mux:0", $"Expected mux:0 choice ID, got {splitProbe.Choices[0].Id}");
+                Check(splitProbe.Choices[1].Id == "mp3" && splitProbe.Choices[1].Url!.Contains("split-audio-only.mp4", StringComparison.Ordinal),
+                    "Expected mp3 choice to resolve to audio-only stream");
+
+                // 1. Download mux:0 -> produces playable MP4 containing both video and audio
+                var muxId = await engine.AddAsync(new(
+                    splitProbe.Choices[0].Url!,
+                    "ig-reel.mp4",
+                    MediaChoice: splitProbe.Choices[0].Id,
+                    Referrer: expectedReferrer));
+                var muxDone = await WaitForCompletedAsync(engine, muxId);
+                Check(await YouTubeMedia.HasStreamAsync(ffmpeg, muxDone.DestinationPath, "v", CancellationToken.None), "Muxed output missing video stream");
+                Check(await YouTubeMedia.HasStreamAsync(ffmpeg, muxDone.DestinationPath, "a", CancellationToken.None), "Muxed output missing audio stream");
+
+                // 2. Even if caller requests MP3 against the video-only URL, fallback resolves cached paired audio stream
+                var mp3Id = await engine.AddAsync(new(
+                    origin + "/protected/direct/split-video-only.mp4",
+                    "ig-reel-audio.mp3",
+                    MediaChoice: "mp3",
+                    Referrer: expectedReferrer));
+                var mp3Done = await WaitForCompletedAsync(engine, mp3Id);
+                Check(new FileInfo(mp3Done.DestinationPath).Length > 0 && mp3Done.DestinationPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase),
+                    "Split-stream MP3 extraction failed");
+                Check(await YouTubeMedia.HasStreamAsync(ffmpeg, mp3Done.DestinationPath, "a", CancellationToken.None), "Converted MP3 missing audio stream");
+                Check(missingReferrerHits.IsEmpty, "Referrer header missing on split-stream requests");
+            });
+
+            await test("Direct video-only stream without any audio fails with MediaNoAudioStream", async () =>
+            {
+                var noAudioRoot = Path.Combine(root, "no-audio-test");
+                await using var engine = new DownloadEngine(
+                    new EngineOptions(Path.Combine(noAudioRoot, "state"), Path.Combine(noAudioRoot, "out")));
+                await engine.InitializeAsync();
+                await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 0 });
+
+                var jobId = await engine.AddAsync(new(
+                    origin + "/direct/split-video-only.mp4?isolated=1",
+                    "silent.mp3",
+                    MediaChoice: "mp3",
+                    Referrer: "https://isolated.example.test/silent"));
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                DownloadSnapshot failed = null!;
+                while (true)
+                {
+                    cts.Token.ThrowIfCancellationRequested();
+                    var snap = engine.GetDownloads().Single(d => d.Id == jobId);
+                    if (snap.Status == DownloadStatus.Failed) { failed = snap; break; }
+                    if (snap.Status == DownloadStatus.Completed) throw new Exception("Expected silent video-only MP3 to fail");
+                    await Task.Delay(40, cts.Token);
+                }
+                Check(string.Equals(failed.Error, DownloadManager.Core.Localization.Messages.Get("MediaNoAudioStream"), StringComparison.Ordinal),
+                    $"Unexpected error for silent video: {failed.Error}");
+            });
+
+            await test("Instagram Reel HTML extraction parses video_dash_manifest audio/video and video_versions", () =>
+            {
+                Check(GenericMedia.LooksLikeInstagramUrl("https://www.instagram.com/reels/Dfm7bEoPH-c/"), "Expected Reel URL recognition");
+                Check(!GenericMedia.LooksLikeInstagramUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "Non-Instagram URL should return false");
+
+                var dashXml =
+                    "<MPD type=\"static\" mediaPresentationDuration=\"PT5S\"><Period>" +
+                    "<AdaptationSet contentType=\"video\" mimeType=\"video/mp4\"><Representation id=\"v1\" height=\"1280\" bandwidth=\"1200000\"><BaseURL>https://cdn.instagram.test/v1280.mp4</BaseURL></Representation></AdaptationSet>" +
+                    "<AdaptationSet contentType=\"audio\" mimeType=\"audio/mp4\"><Representation id=\"a1\" bandwidth=\"128000\"><BaseURL>https://cdn.instagram.test/a128.mp4</BaseURL></Representation></AdaptationSet>" +
+                    "</Period></MPD>";
+                var escapedDash = System.Text.Json.JsonSerializer.Serialize(dashXml);
+                var html =
+                    "<html><head><meta property=\"og:title\" content=\"Reel &amp; Test\"></head><body>" +
+                    "<script type=\"application/json\">{\"video_dash_manifest\":" + escapedDash + ",\"video_versions\":[{\"url\":\"https://cdn.instagram.test/v720.mp4\",\"height\":720}]}</script>" +
+                    "</body></html>";
+
+                var (igTitle, igCands) = GenericMedia.ExtractInstagramFromHtml(html, "https://www.instagram.com/reels/Dfm7bEoPH-c/");
+                Check(igTitle == "Reel & Test", $"Unexpected Instagram title: {igTitle}");
+                Check(igCands.Any(c => c.Url == "https://cdn.instagram.test/a128.mp4" && c.MimeType == "audio/mp4"), "Missing extracted DASH audio BaseURL");
+                Check(igCands.Any(c => c.Url == "https://cdn.instagram.test/v1280.mp4" && c.MimeType == "video/mp4" && c.Height == 1280), "Missing extracted DASH video BaseURL");
+                Check(igCands.Any(c => c.Url == "https://cdn.instagram.test/v720.mp4" && c.Height == 720), "Missing extracted video_versions entry");
+                return Task.CompletedTask;
             });
         }
         finally

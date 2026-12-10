@@ -165,6 +165,13 @@ public sealed class DesktopActions
         Process.Start(new ProcessStartInfo(Path.GetFullPath(path)) { UseShellExecute = true });
     }
 
+    public void OpenUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            throw new ArgumentException(L.Get("InvalidUrl"));
+        Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+    }
+
     public async Task<string?> PickFolderAsync()
     {
 #if WINDOWS

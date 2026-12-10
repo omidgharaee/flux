@@ -15,6 +15,9 @@ internal sealed class StoredSettings
     public string BrowserFileTypes { get; set; } = global::DownloadManager.Core.BrowserFileTypes.Default;
     public bool ScheduledDownloadsSequential { get; set; } = true;
     public int DownloadRetryCount { get; set; } = 1;
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string AutoUpdateCheckTime { get; set; } = AppUpdater.DefaultCheckTime;
+    public bool AutoDownloadUpdates { get; set; }
     public ProxyMode ProxyMode { get; set; }
     public ProxyProtocol ProxyProtocol { get; set; }
     public string ProxyHost { get; set; } = "";
@@ -45,6 +48,8 @@ internal sealed class StoredDownload
     public bool IsScheduled { get; set; }
     public string? MediaChoice { get; set; }
     public string? Referrer { get; set; }
+    public bool IsAppUpdate { get; set; }
+    public string? AppUpdateVersion { get; set; }
     public string? NetworkInterfaces { get; set; }
     public ProxyMode? CustomProxyMode { get; set; }
     public ProxyProtocol? CustomProxyProtocol { get; set; }

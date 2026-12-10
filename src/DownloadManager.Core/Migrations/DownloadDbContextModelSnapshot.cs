@@ -23,6 +23,9 @@ namespace DownloadManager.Core.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("AppUpdateVersion")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("TEXT");
 
@@ -63,6 +66,9 @@ namespace DownloadManager.Core.Migrations
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAppUpdate")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsScheduled")
                         .HasColumnType("INTEGER");
@@ -133,6 +139,16 @@ namespace DownloadManager.Core.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AutoCheckUpdates")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AutoDownloadUpdates")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AutoUpdateCheckTime")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("BrowserFileTypes")
                         .IsRequired()
