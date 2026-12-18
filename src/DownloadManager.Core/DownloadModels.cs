@@ -49,7 +49,7 @@ public sealed record DownloadSettings
 public sealed record DownloadRequest(string Url, string? FileName = null, int? Connections = null, string? DownloadDirectory = null,
     DateTimeOffset? ScheduledAt = null, ProxySettings? Proxy = null, string? MediaChoice = null,
     IReadOnlyList<string>? NetworkInterfaces = null, string? TemporaryDirectory = null, string? Referrer = null,
-    bool IsAppUpdate = false, string? AppUpdateVersion = null);
+    bool IsAppUpdate = false, string? AppUpdateVersion = null, string? UpdateSha256 = null, string? AudioUrl = null);
 public sealed record SegmentSnapshot(long Start, long? End, long DownloadedBytes)
 {
     public double Progress => End is { } end ? Math.Clamp(100d * DownloadedBytes / (end - Start + 1), 0, 100) : 0;
@@ -62,7 +62,7 @@ public sealed record DownloadSnapshot(
     DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, string? Error, string? Notice,
     DateTimeOffset? ScheduledAt = null, string? MediaChoice = null,
     IReadOnlyList<string>? NetworkInterfaces = null, string? Referrer = null,
-    bool IsAppUpdate = false, string? AppUpdateVersion = null)
+    bool IsAppUpdate = false, string? AppUpdateVersion = null, string? UpdateSha256 = null)
 {
     public double Progress => TotalBytes is > 0 ? Math.Clamp(100d * DownloadedBytes / TotalBytes.Value, 0, 100) : Status == DownloadStatus.Completed ? 100 : 0;
     public TimeSpan? Remaining => BytesPerSecond > 0 && TotalBytes is { } total
@@ -78,7 +78,8 @@ public sealed record EngineOptions(string StateDirectory, string DefaultDownload
     public TimeSpan HeaderTimeout { get; init; } = TimeSpan.FromSeconds(30);
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(45);
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
-    public int RetryCount { get; init; } = 4;
+    // Initial budget for a new profile. The persisted user setting takes precedence.
+    public int RetryCount { get; init; } = DownloadSettings.DefaultDownloadRetryCount;
     public int BufferSize { get; init; } = 512 * 1024;
     public long MinimumSegmentSize { get; init; } = 256 * 1024;
 }
@@ -133,6 +134,8 @@ internal sealed class DownloadData
     public string? Referrer { get; set; }
     public bool IsAppUpdate { get; set; }
     public string? AppUpdateVersion { get; set; }
+    public string? UpdateSha256 { get; set; }
+    public string? AudioUrl { get; set; }
     public List<string> NetworkInterfaces { get; set; } = [];
 
     public long BytesWritten => Segments.Sum(s => s.DownloadedBytes);
@@ -147,6 +150,6 @@ internal sealed class DownloadData
         LastModified = LastModified, Connections = Connections, Segments = Segments.Select(s => s.Copy()).ToList(),
         CreatedAt = CreatedAt, CompletedAt = CompletedAt, Error = Error, Notice = Notice,
         ScheduledAt = ScheduledAt, ScheduleToken = ScheduleToken, IsScheduled = IsScheduled, Proxy = Proxy, MediaChoice = MediaChoice,
-        Referrer = Referrer, IsAppUpdate = IsAppUpdate, AppUpdateVersion = AppUpdateVersion, NetworkInterfaces = [.. NetworkInterfaces]
+        Referrer = Referrer, IsAppUpdate = IsAppUpdate, AppUpdateVersion = AppUpdateVersion, UpdateSha256 = UpdateSha256, AudioUrl = AudioUrl, NetworkInterfaces = [.. NetworkInterfaces]
     };
 }

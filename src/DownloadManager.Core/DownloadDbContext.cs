@@ -50,6 +50,8 @@ internal sealed class StoredDownload
     public string? Referrer { get; set; }
     public bool IsAppUpdate { get; set; }
     public string? AppUpdateVersion { get; set; }
+    public string? UpdateSha256 { get; set; }
+    public string? AudioUrl { get; set; }
     public string? NetworkInterfaces { get; set; }
     public ProxyMode? CustomProxyMode { get; set; }
     public ProxyProtocol? CustomProxyProtocol { get; set; }

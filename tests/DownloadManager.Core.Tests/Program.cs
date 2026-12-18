@@ -138,6 +138,62 @@ try
     }
     if (!args.Contains("--proxy-only") && !args.Contains("--storage-only"))
     {
+    await Test("Full responses use actual lengths and read chunked transfers through EOF", async () =>
+    {
+        await using var engine = NewEngine("changed-size");
+        foreach (var mode in new[] { "changed-size", "zero-probe", "changed-known" })
+        {
+            var done = await Finish(engine, await engine.AddAsync(new(fixture.Url(mode))));
+            AssertHash(done, fixture.Bytes);
+            Assert(done.TotalBytes == fixture.Bytes.Length, "Used stale probe size");
+        }
+    });
+    await Test("Zero retries disables probe and segment retries and stalled probe bodies time out", async () =>
+    {
+        await using var engine = new DownloadEngine(Options("no-retry") with { IdleTimeout = TimeSpan.FromMilliseconds(400) });
+        await engine.InitializeAsync();
+        await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 0 });
+        foreach (var mode in new[] { "probe500", "segment500", "stalled-probe" })
+        {
+            var id = await engine.AddAsync(new(fixture.Url(mode), Connections: 1));
+            var job = await WaitFor(engine, id, d => d.Status == DownloadStatus.Failed).WaitAsync(TimeSpan.FromSeconds(6));
+            Assert(!File.Exists(job.DestinationPath), "Published a failed download");
+            Assert(fixture.Requests.Count(r => r.Mode == mode) == (mode == "segment500" ? 2 : 1), "Retried " + mode);
+        }
+    });
+    await Test("Pause all during completion preserves the final state", async () =>
+    {
+        await using var engine = NewEngine("completion-race");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        engine.DownloadCompleted += _ => { entered.TrySetResult(); release.Wait(TimeSpan.FromSeconds(10)); };
+        var id = await engine.AddAsync(new(fixture.Url("empty")));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var pause = engine.PauseAllAsync();
+        release.Set();
+        await pause;
+        Assert(Get(engine, id).Status == DownloadStatus.Completed, "Completed file stuck in Pausing");
+    });
+    await Test("Batch links keep URL path case and balanced punctuation", () =>
+    {
+        string[] urls = ["https://example.org/File.zip", "https://example.org/file.zip", "https://example.org/a?q=(a)"];
+        Assert(BatchUrls.Extract(string.Join('\n', urls.Append(urls[0]))).SequenceEqual(urls), "Batch links corrupted");
+        return Task.CompletedTask;
+    });
+    await Test("Size, media probe and redownload use the custom proxy", async () =>
+    {
+        await using var proxy = new LocalTestProxy(ProxyProtocol.Http);
+        await using var engine = NewEngine("proxy-reuse");
+        var url = fixture.Url("range");
+        await engine.GetRemoteSizeAsync(url, proxy: proxy.Settings);
+        Assert(proxy.Requests == 1, "Size bypassed proxy");
+        await engine.ProbeBrowserMediaAsync(new(url, Candidates: [new(url, MimeType: "video/mp4")]), proxy: proxy.Settings);
+        Assert(proxy.Requests > 1, "Media probe bypassed proxy");
+        var first = await Finish(engine, await engine.AddAsync(new(url, Connections: 1, Proxy: proxy.Settings)));
+        var count = proxy.Requests;
+        AssertHash(await Finish(engine, await engine.RedownloadAsync(first.Id)), fixture.Bytes);
+        Assert(proxy.Requests >= count + 2, "Redownload bypassed proxy");
+    });
     await Test("Parallel ranges produce an exact SHA-256 match", async () =>
     {
         await using var engine = NewEngine("ranges");
@@ -711,6 +767,24 @@ sealed class Fixture : IAsyncDisposable
         var probe = requestRange?.From == 0 && requestRange.To == 0;
         Requests.Enqueue((mode, from, to));
         context.Response.Headers.ETag = mode == "change" && Version == 2 ? "\"v2\"" : "\"v1\"";
+        if (mode is "changed-size" or "zero-probe" or "changed-known")
+        {
+            if (probe) context.Response.ContentLength = mode == "zero-probe" ? 0 : 16;
+            else if (mode == "changed-known") context.Response.ContentLength = data.Length;
+            await context.Response.Body.FlushAsync();
+            await context.Response.Body.WriteAsync(data.AsMemory(0, probe ? (int)context.Response.ContentLength!.Value : data.Length));
+            return;
+        }
+        if (mode == "probe500" || mode == "segment500" && !probe) { context.Response.StatusCode = 500; return; }
+        if (mode == "stalled-probe")
+        {
+            context.Response.StatusCode = 206;
+            context.Response.Headers.ContentRange = "bytes 0-0/512";
+            context.Response.ContentLength = 1;
+            await context.Response.Body.FlushAsync();
+            await Task.Delay(TimeSpan.FromSeconds(15), context.RequestAborted);
+            return;
+        }
         if (mode == "missing") { context.Response.StatusCode = 404; return; }
         if (mode == "signed-old" && !probe) { context.Response.StatusCode = 403; return; }
         if (mode == "signed-old-200" && !probe) { context.Response.StatusCode = 200; context.Response.ContentLength = 0; return; }

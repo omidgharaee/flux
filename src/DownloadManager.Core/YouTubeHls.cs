@@ -195,7 +195,7 @@ internal static class YouTubeHls
         return new(segments, sequence);
     }
 
-    internal static async Task<string> DownloadAsync(HttpClient http, YouTubeStream stream, string directory, Action<long, long?> progress, CancellationToken token, int maxConnections = 8, bool allowAnyHost = false, string? referrer = null)
+    internal static async Task<string> DownloadAsync(HttpClient http, YouTubeStream stream, string directory, Action<long, long?> progress, CancellationToken token, int maxConnections = 8, bool allowAnyHost = false, string? referrer = null, int retryCount = 3)
     {
         var playlist = ParseMedia(await ReadAsync(http, stream.Url, token, allowAnyHost, referrer), stream.Url, allowAnyHost);
         var resources = playlist.Segments.SelectMany(s => s.Init == null ? new[] { (Res: s.Media, Key: s.Key, Seq: s.SequenceNumber) } : new[] { (Res: s.Init, Key: (HlsKey?)null, Seq: 0L), (Res: s.Media, Key: s.Key, Seq: s.SequenceNumber) })
@@ -236,7 +236,7 @@ internal static class YouTubeHls
             { Report(info.Length); return; }
             var keyBytes = item.Key != null ? keyCache[item.Key.Uri] : null;
             byte[]? iv = item.Key == null ? null : item.Key.Iv ?? BuildSequenceIv(item.Seq);
-            await DownloadResourceAsync(http, item.Res, path, Report, ct, allowAnyHost, referrer, keyBytes, iv);
+            await DownloadResourceAsync(http, item.Res, path, Report, ct, allowAnyHost, referrer, keyBytes, iv, retryCount);
         });
         var local = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n");
         local.AppendLine("#EXT-X-TARGETDURATION:" + Math.Ceiling(playlist.Segments.Max(s => s.Duration)).ToString(CultureInfo.InvariantCulture));
@@ -279,7 +279,7 @@ internal static class YouTubeHls
         return await response.Content.ReadAsByteArrayAsync(timeout.Token);
     }
 
-    private static async Task DownloadResourceAsync(HttpClient http, Resource resource, string path, Action<long> progress, CancellationToken token, bool allowAnyHost = false, string? referrer = null, byte[]? aesKey = null, byte[]? aesIv = null)
+    private static async Task DownloadResourceAsync(HttpClient http, Resource resource, string path, Action<long> progress, CancellationToken token, bool allowAnyHost = false, string? referrer = null, byte[]? aesKey = null, byte[]? aesIv = null, int retryCount = 3)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(256 * 1024);
         var temporary = path + ".partial";
@@ -369,12 +369,12 @@ internal static class YouTubeHls
                 catch (OperationCanceledException) when (!token.IsCancellationRequested)
                 {
                     var timeoutEx = new TimeoutException(L.Get("IdleTimeout"));
-                    if (!TransferRetry.IsTransient(timeoutEx, token) || attempt >= 3) throw timeoutEx;
+                    if (!TransferRetry.IsTransient(timeoutEx, token) || attempt >= retryCount) throw timeoutEx;
                     if (reported > 0) progress(-reported);
                     if (File.Exists(temporary)) File.Delete(temporary);
                     await Task.Delay(TransferRetry.GetDelay(attempt, TimeSpan.FromMilliseconds(400), timeoutEx), token);
                 }
-                catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < 3)
+                catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < retryCount)
                 {
                     if (reported > 0) progress(-reported);
                     if (File.Exists(temporary)) File.Delete(temporary);

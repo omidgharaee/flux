@@ -148,6 +148,8 @@ async function exercise(item, outcome) {
   });
 
   const sniffed = await ext.sendContentMessage({ type: "flux-get-sniffed" }, tabId);
+  assert.equal(sniffed.streams.find(s => s.url.endsWith(".mpd")).kind, "dash");
+  assert.equal(sniffed.streams.find(s => s.url.endsWith(".m3u8")).kind, "hls");
   const sniffedUrls = sniffed.streams.map(c => c.url);
   assert.ok(sniffedUrls.includes("https://cdn.example.com/hls/master.m3u8"));
   assert.ok(sniffedUrls.includes("https://cdn.example.com/dash/manifest.mpd"));

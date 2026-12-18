@@ -113,7 +113,7 @@ public static class YouTubeMedia
         return new(manifest.Title, choices);
     }
 
-    internal static async Task<string> DownloadAsync(string url, string choice, string workDirectory, HttpClient http, Action<long, long?> progress, CancellationToken token, Action<string>? notice = null, int connections = 8)
+    internal static async Task<string> DownloadAsync(string url, string choice, string workDirectory, HttpClient http, Action<long, long?> progress, CancellationToken token, Action<string>? notice = null, int connections = 8, int retryCount = 3)
     {
         var ffmpeg = Path.Combine(AppContext.BaseDirectory, "MediaTools", "ffmpeg.exe");
         if (!File.Exists(ffmpeg)) throw new IOException(L.Get("MediaToolsMissing"));
@@ -153,7 +153,7 @@ public static class YouTubeMedia
                 string? second = null;
                 if (audio == null)
                 {
-                    first = await DownloadStreamAsync(http, manifest, video, workDirectory, (count, size) => progress(count, total ?? size), token, connections);
+                    first = await DownloadStreamAsync(http, manifest, video, workDirectory, (count, size) => progress(count, total ?? size), token, connections, retryCount);
                 }
                 else
                 {
@@ -165,11 +165,11 @@ public static class YouTubeMedia
                     var videoTask = DownloadStreamAsync(http, manifest, video, workDirectory, (count, _) =>
                     {
                         lock (progressGate) { videoBytes = count; progress(videoBytes + audioBytes, total); }
-                    }, pairCts.Token, videoConns);
+                    }, pairCts.Token, videoConns, retryCount);
                     var audioTask = DownloadStreamAsync(http, manifest, audio, workDirectory, (count, _) =>
                     {
                         lock (progressGate) { audioBytes = count; progress(videoBytes + audioBytes, total); }
-                    }, pairCts.Token, audioConns);
+                    }, pairCts.Token, audioConns, retryCount);
                     try
                     {
                         var results = await Task.WhenAll(videoTask, audioTask);
@@ -191,9 +191,9 @@ public static class YouTubeMedia
         }
     }
 
-    internal static async Task<string> DownloadStreamAsync(HttpClient http, YouTubeManifest manifest, YouTubeStream stream, string workDirectory, Action<long, long?> progress, CancellationToken token, int connections = 1)
+    internal static async Task<string> DownloadStreamAsync(HttpClient http, YouTubeManifest manifest, YouTubeStream stream, string workDirectory, Action<long, long?> progress, CancellationToken token, int connections = 1, int retryCount = 3)
     {
-        if (stream.Hls) return await YouTubeHls.DownloadAsync(http, stream, workDirectory, progress, token, connections);
+        if (stream.Hls) return await YouTubeHls.DownloadAsync(http, stream, workDirectory, progress, token, connections, retryCount: retryCount);
         var address = YouTubeExtractor.Resolve(stream, manifest.PlayerSource, token);
         // Re-extract on resume. Only reuse byte ranges with the same video/format/version.
         var name = $"{manifest.VideoId}-{stream.Itag}-{stream.Length ?? 0}-{stream.Modified?.ToUnixTimeMilliseconds() ?? 0}.part";
@@ -207,7 +207,7 @@ public static class YouTubeMedia
 
         if (connections > 1 && total is { } knownTotal && knownTotal - offset > chunkSize)
         {
-            await DownloadChunksParallelAsync(http, address, file, offset, knownTotal, connections, progress, token);
+            await DownloadChunksParallelAsync(http, address, file, offset, knownTotal, connections, progress, token, retryCount);
             await file.FlushAsync(token);
             return path;
         }
@@ -266,10 +266,10 @@ public static class YouTubeMedia
                 catch (OperationCanceledException) when (!token.IsCancellationRequested)
                 {
                     var timeoutEx = new TimeoutException(L.Get("IdleTimeout"));
-                    if (attempt >= 3) throw timeoutEx;
+                    if (attempt >= retryCount) throw timeoutEx;
                     await Task.Delay(TransferRetry.GetDelay(attempt++, TimeSpan.FromMilliseconds(400), timeoutEx), token);
                 }
-                catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < 3)
+                catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < retryCount)
                 {
                     await Task.Delay(TransferRetry.GetDelay(attempt++, TimeSpan.FromMilliseconds(400), ex), token);
                 }
@@ -288,7 +288,7 @@ public static class YouTubeMedia
         long totalBytes,
         int connections,
         Action<long, long?> progress,
-        CancellationToken token)
+        CancellationToken token, int retryCount)
     {
         var workerCount = Math.Clamp(connections, 2, 16);
         var maxWindowBytes = workerCount * 4L * 1024 * 1024;
@@ -425,10 +425,10 @@ public static class YouTubeMedia
                         catch (OperationCanceledException) when (!workersCts.IsCancellationRequested)
                         {
                             var timeoutEx = new TimeoutException(L.Get("IdleTimeout"));
-                            if (attempt >= 3) throw timeoutEx;
+                            if (attempt >= retryCount) throw timeoutEx;
                             await Task.Delay(TransferRetry.GetDelay(attempt, TimeSpan.FromMilliseconds(400), timeoutEx), workersCts.Token);
                         }
-                        catch (Exception ex) when (TransferRetry.IsTransient(ex, workersCts.Token) && attempt < 3)
+                        catch (Exception ex) when (TransferRetry.IsTransient(ex, workersCts.Token) && attempt < retryCount)
                         {
                             await Task.Delay(TransferRetry.GetDelay(attempt, TimeSpan.FromMilliseconds(400), ex), workersCts.Token);
                         }
@@ -481,7 +481,7 @@ public static class YouTubeMedia
         var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpegPath) ?? Path.Combine(AppContext.BaseDirectory, "MediaTools"), "ffprobe.exe");
         if (!File.Exists(ffprobe))
             ffprobe = Path.Combine(AppContext.BaseDirectory, "MediaTools", "ffprobe.exe");
-        if (!File.Exists(ffprobe)) return true;
+        if (!File.Exists(ffprobe)) throw new IOException(L.Get("MediaToolsMissing"));
 
         var info = new ProcessStartInfo(ffprobe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         info.ArgumentList.Add("-v");

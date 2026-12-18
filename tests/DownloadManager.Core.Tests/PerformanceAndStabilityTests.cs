@@ -255,7 +255,7 @@ internal static class PerformanceAndStabilityTests
             siblingHits.Clear();
             await using var engine = new DownloadEngine(Opts("seg-retry") with { RetryCount = 4 });
             await engine.InitializeAsync();
-            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 0 });
+            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 4 });
             var id = await engine.AddAsync(new($"{baseUrl}/perf/single-seg-retry/file.bin", Connections: 8));
             var job = await Finish(engine, id);
             AssertHash(job, expectedHash);
@@ -268,7 +268,7 @@ internal static class PerformanceAndStabilityTests
             rateLimitHits = 0;
             await using var engine = new DownloadEngine(Opts("ratelimit") with { RetryCount = 8, RetryDelay = TimeSpan.FromMilliseconds(25) });
             await engine.InitializeAsync();
-            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 0 });
+            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 8 });
             var id = await engine.AddAsync(new($"{baseUrl}/perf/ratelimit/file.bin", Connections: 16));
             var job = await Finish(engine, id);
             AssertHash(job, expectedHash);
@@ -280,7 +280,7 @@ internal static class PerformanceAndStabilityTests
             hungTriggered = 0;
             await using var engine = new DownloadEngine(Opts("hung") with { IdleTimeout = TimeSpan.FromSeconds(1.5), RetryCount = 3 });
             await engine.InitializeAsync();
-            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 0 });
+            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 3 });
             var id = await engine.AddAsync(new($"{baseUrl}/perf/hung-zero/file.bin", Connections: 8));
             var job = await Finish(engine, id);
             AssertHash(job, expectedHash);
@@ -427,7 +427,7 @@ internal static class PerformanceAndStabilityTests
             flakyDisconnects = 0;
             await using var engine = new DownloadEngine(Opts("flaky-progress") with { RetryCount = 1 });
             await engine.InitializeAsync();
-            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 0 });
+            await engine.UpdateSettingsAsync(engine.Settings with { DownloadRetryCount = 1 });
             var id = await engine.AddAsync(new($"{baseUrl}/perf/flaky-progress/file.bin", Connections: 1));
             var job = await Finish(engine, id);
             AssertHash(job, expectedHash);

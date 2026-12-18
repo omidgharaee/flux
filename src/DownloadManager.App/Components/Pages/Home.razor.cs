@@ -366,7 +366,7 @@ public partial class Home
                     }
                     return;
                 }
-                var probed = await Engine.ProbeBrowserMediaAsync(new(url, PageUrl: null, Title: null, Referrer: NewReferrer), lookup.Token);
+                var probed = await Engine.ProbeBrowserMediaAsync(new(url, PageUrl: null, Title: null, Referrer: NewReferrer), lookup.Token, _singleProxyEditor?.GetProxy());
                 if (probed.Ok && probed.Choices.Count > 0 && ShowAdd && NewUrl == url && !lookup.IsCancellationRequested)
                 {
                     NewMediaDetails = new MediaDetails(probed.Title, probed.Choices);
@@ -408,7 +408,9 @@ public partial class Home
                 GenericMedia.LooksLikeInstagramUrl(targetUrl))
                 ? NewMediaChoice
                 : null;
-            var id = await Engine.AddAsync(new(targetUrl, NewFileName, Engine.Settings.ConnectionsPerDownload, NewDirectory, schedule, _singleProxyEditor?.GetProxy(), effectiveChoice, NewNetworkInterfaces, Referrer: NewReferrer));
+            var pairedAudio = effectiveChoice?.StartsWith("mux:", StringComparison.Ordinal) == true
+                ? NewMediaDetails?.Choices.FirstOrDefault(c => c.Id == "mp3")?.Url : null;
+            var id = await Engine.AddAsync(new(targetUrl, NewFileName, Engine.Settings.ConnectionsPerDownload, NewDirectory, schedule, _singleProxyEditor?.GetProxy(), effectiveChoice, NewNetworkInterfaces, Referrer: NewReferrer, AudioUrl: pairedAudio));
             if (BrowserRequest != null && !BrowserRequest.Complete(true))
             {
                 await Engine.RemoveAsync(id);
@@ -517,7 +519,12 @@ public partial class Home
 
     private void BatchNetworkInterfacesChanged(IReadOnlyList<string> ids) => BatchNetworkInterfaces = ids;
 
-    private void BatchProxyChanged() => NormalizeBatchNetworkSelection();
+    private CancellationTokenSource? _batchLookup;
+    private void BatchProxyChanged()
+    {
+        NormalizeBatchNetworkSelection();
+        if (BatchLinks.Count > 0) _ = LoadBatchSizesAsync(BatchLinks);
+    }
     private static DateTimeOffset ParseSchedule(string value)
     {
         // WinUI's date-time input can return either the HTML ISO value or a localized display value.
@@ -664,6 +671,7 @@ public partial class Home
     }
     private void OpenBatch()
     {
+        _batchLookup?.Cancel();
         _batchProxyEditor = null;
         BatchNetworkInterfaces = [];
         RefreshAdapters();
@@ -671,7 +679,7 @@ public partial class Home
     }
     private void ParseBatchText()
     {
-        BatchLinks = ExtractLinks(BatchText).Select(url => new BatchLink(url, true)).ToList();
+        BatchLinks = BatchUrls.Extract(BatchText).Select(url => new BatchLink(url, true)).ToList();
         _ = LoadBatchSizesAsync(BatchLinks);
         if (BatchLinks.Count == 0) FormError = L.Get("NoValidLinks"); else FormError = null;
     }
@@ -689,14 +697,12 @@ public partial class Home
             var baseUri = new Uri(targetUrl);
             var found = System.Text.RegularExpressions.Regex.Matches(source, "(?:href|src)\\s*=\\s*[\"'](?<u>[^\"'#]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
                 .Select(m => Uri.TryCreate(baseUri, m.Groups["u"].Value, out var u) ? u.AbsoluteUri : null).Where(u => u != null)!;
-            BatchLinks = ExtractLinks(string.Join('\n', found)).Select(url => new BatchLink(url, true)).ToList();
+            BatchLinks = BatchUrls.Extract(string.Join('\n', found)).Select(url => new BatchLink(url, true)).ToList();
             _ = LoadBatchSizesAsync(BatchLinks);
             if (BatchLinks.Count == 0) FormError = L.Get("NoValidLinks"); else FormError = null;
         }
         catch (Exception ex) { FormError = ex.Message; }
     }
-    private static IEnumerable<string> ExtractLinks(string text) => System.Text.RegularExpressions.Regex.Matches(text ?? "", "https?://[^\\s\"'<>]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-        .Select(m => m.Value.TrimEnd('.', ',', ';', ')', ']')).Where(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && string.IsNullOrEmpty(uri.UserInfo)).Distinct(StringComparer.OrdinalIgnoreCase);
     private async Task AddBatchAsync()
     {
         if (Busy) return; Busy = true; FormError = null;
@@ -706,18 +712,34 @@ public partial class Home
     }
     private async Task LoadBatchSizesAsync(List<BatchLink> items)
     {
+        _batchLookup?.Cancel();
+        using var lookup = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _batchLookup = lookup;
+        var proxy = _batchProxyEditor?.GetProxy();
         using var limit = new SemaphoreSlim(4);
         await Task.WhenAll(items.Select(async item =>
         {
             try
             {
-                await limit.WaitAsync(_lifetime.Token);
-                try { using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); timeout.CancelAfter(TimeSpan.FromSeconds(12)); item.Size = await Engine.GetRemoteSizeAsync(item.Url, timeout.Token); }
+                item.SizeLoading = true;
+                item.Size = null;
+                await limit.WaitAsync(lookup.Token);
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lookup.Token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(12));
+                    var size = await Engine.GetRemoteSizeAsync(item.Url, timeout.Token, proxy);
+                    if (!lookup.IsCancellationRequested) item.Size = size;
+                }
                 finally { limit.Release(); }
             }
             catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or IOException or ArgumentException or InvalidDataException or TimeoutException) { }
-            finally { item.SizeLoading = false; if (!_lifetime.IsCancellationRequested) await InvokeAsync(StateHasChanged); }
+            finally
+            {
+                if (!lookup.IsCancellationRequested) { item.SizeLoading = false; await InvokeAsync(StateHasChanged); }
+            }
         }));
+        if (_batchLookup == lookup) _batchLookup = null;
     }
     private sealed class BatchLink(string url, bool selected) { public string Url { get; } = url; public bool Selected { get; set; } = selected; public long? Size { get; set; } public bool SizeLoading { get; set; } = true; }
     private void OpenBrowserExtension()
@@ -730,8 +752,7 @@ public partial class Home
     private Task Resume(Guid id) => RunActionAsync(() => Engine.ResumeAsync(id));
     private Task StartNow(Guid id) => RunActionAsync(() => Engine.StartNowAsync(id));
     private Task StartCancelled(Guid id) => RunActionAsync(() => Engine.StartCancelledAsync(id));
-    private Task Redownload(DownloadSnapshot job) => RunActionAsync(async () =>
-        await Engine.AddAsync(new(job.Url, job.FileName, job.RequestedConnections, Path.GetDirectoryName(job.DestinationPath), MediaChoice: job.MediaChoice, NetworkInterfaces: job.NetworkInterfaces, Referrer: job.Referrer, IsAppUpdate: job.IsAppUpdate, AppUpdateVersion: job.AppUpdateVersion)));
+    private Task Redownload(DownloadSnapshot job) => RunActionAsync(() => Engine.RedownloadAsync(job.Id));
 
     private void OnUpdateAvailable(AppUpdateInfo info) => _ = InvokeAsync(() =>
     {

@@ -55,13 +55,17 @@ jobs:
         shell: pwsh
         run: |
           dotnet build src/DownloadManager.BrowserBridge/DownloadManager.BrowserBridge.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build tests/DownloadManager.Core.Tests/DownloadManager.Core.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run Core, Proxy, Storage, Bridge, Media & YouTube tests
         shell: pwsh
         run: |
           dotnet run --project tests/DownloadManager.Core.Tests -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/DownloadManager.Core.Tests -c Release --no-build -- --youtube-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build MAUI Windows App (Release)
         shell: pwsh

@@ -53,6 +53,17 @@
         Desktop.EffectiveThemeChanged -= OnThemeChanged;
     }
 
-    private void Open() { try { Desktop.OpenFile(Download.DestinationPath); } catch (Exception ex) { Error = ex.Message; } }
+    private async Task Open()
+    {
+        try
+        {
+            if (!Download.IsAppUpdate) { Desktop.OpenFile(Download.DestinationPath); return; }
+            // Keep the read handle open until the shell has launched the verified file.
+            using var file = File.OpenRead(Download.DestinationPath);
+            await AppUpdater.VerifyInstallerAsync(file, Download.UpdateSha256);
+            Desktop.OpenFile(Download.DestinationPath);
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
     private void Folder() { try { Desktop.ShowFile(Download.DestinationPath); } catch (Exception ex) { Error = ex.Message; } }
 }

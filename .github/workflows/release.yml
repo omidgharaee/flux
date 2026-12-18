@@ -40,15 +40,18 @@ jobs:
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 6.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           wix extension add -g WixToolset.UI.wixext/6.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           wix extension add -g WixToolset.BootstrapperApplications.wixext/6.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Resolve release tag and version
         id: meta
         shell: pwsh
         run: |
-          $rawTag = "${{ github.ref_name }}"
+          $rawTag = $env:GITHUB_REF_NAME
           $cleanVer = $rawTag.Trim().TrimStart('v', 'V')
           if ($cleanVer -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$') {
             throw "Invalid release version '$cleanVer'. Expected vX.Y or vX.Y.Z."
@@ -62,7 +65,9 @@ jobs:
         shell: pwsh
         run: |
           python tools/verify_localization.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/browser-extension.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install FFmpeg / ffprobe media tools
         shell: pwsh
@@ -74,9 +79,13 @@ jobs:
         shell: pwsh
         run: |
           dotnet build src/DownloadManager.BrowserBridge/DownloadManager.BrowserBridge.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build tests/DownloadManager.Core.Tests/DownloadManager.Core.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/DownloadManager.Core.Tests -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/DownloadManager.Core.Tests -c Release --no-build -- --youtube-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build self-contained Flux-Installer.exe
         shell: pwsh

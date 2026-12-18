@@ -85,7 +85,7 @@ internal sealed class DownloadStore(string directory)
             Status = j.Status, TotalBytes = j.TotalBytes, SupportsRanges = j.SupportsRanges, ETag = j.ETag,
             LastModified = j.LastModified, Connections = j.Connections, CreatedAt = j.CreatedAt,
             CompletedAt = j.CompletedAt, Error = j.Error, Notice = j.Notice, ScheduledAt = j.ScheduledAt, ScheduleToken = j.ScheduleToken, IsScheduled = j.IsScheduled,
-            MediaChoice = j.MediaChoice, Referrer = j.Referrer, IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion,
+            MediaChoice = j.MediaChoice, Referrer = j.Referrer, IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion, UpdateSha256 = j.UpdateSha256, AudioUrl = j.AudioUrl,
             NetworkInterfaces = DeserializeInterfaces(j.NetworkInterfaces),
             Proxy = j.CustomProxyMode == null ? null : new ProxySettings { Mode = j.CustomProxyMode.Value, Protocol = j.CustomProxyProtocol ?? ProxyProtocol.Http, Host = j.CustomProxyHost ?? "", Port = j.CustomProxyPort ?? 8080, Username = j.CustomProxyUsername ?? "" },
             Segments = j.Segments.OrderBy(s => s.Start).Select(s => new SegmentData
@@ -142,7 +142,7 @@ internal sealed class DownloadStore(string directory)
         LastModified = j.LastModified, Connections = j.Connections, CreatedAt = j.CreatedAt,
         CompletedAt = j.CompletedAt, Error = j.Error, Notice = j.Notice, ScheduledAt = j.ScheduledAt, ScheduleToken = j.ScheduleToken,
         IsScheduled = j.IsScheduled, MediaChoice = j.MediaChoice, Referrer = j.Referrer,
-        IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion,
+        IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion, UpdateSha256 = j.UpdateSha256, AudioUrl = j.AudioUrl,
         NetworkInterfaces = j.NetworkInterfaces.Count == 0 ? null : JsonSerializer.Serialize(j.NetworkInterfaces),
         CustomProxyMode = j.Proxy?.Mode, CustomProxyProtocol = j.Proxy?.Protocol, CustomProxyHost = j.Proxy?.Host,
         CustomProxyPort = j.Proxy?.Port, CustomProxyUsername = j.Proxy?.Username,

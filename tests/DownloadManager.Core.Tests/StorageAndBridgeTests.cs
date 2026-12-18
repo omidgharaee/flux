@@ -254,6 +254,52 @@ internal static class StorageAndBridgeTests
             await retry.InitializeAsync();
             Assert(retry.GetDownloads().Single().Id == id, "Retry did not migrate the repaired legacy file");
         });
+        await test("Long duplicate names and existing numbered files survive restart", async () =>
+        {
+            var opts = Options("long-names");
+            var name = new string('a', 176) + ".zip";
+            await using (var engine = new DownloadEngine(opts))
+            {
+                var request = new DownloadRequest("https://example.org/file", name, ScheduledAt: DateTimeOffset.UtcNow.AddDays(1));
+                await engine.AddAsync(request);
+                await engine.AddAsync(request);
+                Assert(engine.GetDownloads().All(j => j.FileName.Length <= 180), "Suffix exceeded filename limit");
+            }
+            var store = new DownloadStore(opts.StateDirectory);
+            var jobs = (await store.LoadAsync())!.Value.Jobs;
+            Assert(jobs.Count == 2 && jobs[0].FileName != jobs[1].FileName, "Duplicate not resolved");
+            jobs[0].FileName = new string('a', 176) + " (1).zip";
+            jobs[0].Status = DownloadStatus.Completed;
+            await File.WriteAllTextAsync(jobs[0].FinalPath, "old");
+            jobs[1].Status = DownloadStatus.Downloading;
+            jobs[1].IsScheduled = false;
+            jobs[1].ScheduledAt = null;
+            await store.SaveDeltaAsync(null, jobs, []);
+            await using var restored = new DownloadEngine(opts);
+            await restored.InitializeAsync();
+            Assert(File.Exists(restored.GetDownloads().Single(j => j.Status == DownloadStatus.Completed).DestinationPath), "Lost original file");
+            Assert((await restored.GetPageAsync("paused", "all", "", 1, 10)).Total == 1 &&
+                   (await restored.GetPageAsync("active", "all", "", 1, 10)).Total == 0, "Stale status after crash");
+        });
+        await test("Settings commit failure is visible and can be retried", async () =>
+        {
+            var opts = Options("settings-commit");
+            await using var engine = new DownloadEngine(opts);
+            await engine.InitializeAsync();
+            await using var db = new SqliteConnection($"Data Source={Path.Combine(opts.StateDirectory, "downloads.db")};Pooling=False");
+            await db.OpenAsync();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "CREATE TRIGGER no_settings BEFORE DELETE ON Settings BEGIN SELECT RAISE(ABORT,'disk error'); END";
+            await cmd.ExecuteNonQueryAsync();
+            var change = engine.Settings with { Language = "fa" };
+            var failed = false;
+            try { await engine.UpdateSettingsAsync(change); } catch (IOException) { failed = true; }
+            Assert(failed && engine.Settings.Language == "en", "Failed settings published");
+            cmd.CommandText = "DROP TRIGGER no_settings";
+            await cmd.ExecuteNonQueryAsync();
+            await engine.UpdateSettingsAsync(change);
+            Assert(engine.Settings.Language == "fa", "Retry failed");
+        });
         await test("A failed SQLite checkpoint rolls back the entire transaction", async () =>
         {
             var options = Options("rollback");

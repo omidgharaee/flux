@@ -35,7 +35,6 @@ public sealed class DownloadEngine : IAsyncDisposable
     private readonly HashSet<Guid> _dirtyJobs = [];
     private readonly HashSet<Guid> _removedJobs = [];
     private readonly Dictionary<Guid, (long Bytes, int Segments, DownloadStatus Status)> _lastCheckpoint = [];
-    private bool _settingsDirty;
     private long _stateVersion;
     private DownloadSettings _settings;
     private Task? _loop;
@@ -59,7 +58,11 @@ public sealed class DownloadEngine : IAsyncDisposable
     public DownloadEngine(EngineOptions options, IProxyPasswordStore? passwordStore = null)
     {
         _options = options;
-        _settings = new() { DownloadDirectory = Path.GetFullPath(options.DefaultDownloadDirectory) };
+        _settings = new()
+        {
+            DownloadDirectory = Path.GetFullPath(options.DefaultDownloadDirectory),
+            DownloadRetryCount = Math.Clamp(options.RetryCount, 0, DownloadSettings.MaxDownloadRetryCount)
+        };
         _passwordStore = passwordStore ?? new MemoryProxyPasswordStore();
         _store = new DownloadStore(options.StateDirectory);
         _transport = new(_settings.Proxy, _options);
@@ -94,6 +97,7 @@ public sealed class DownloadEngine : IAsyncDisposable
                     throw new InvalidDataException(L.Get("LegacyReadFailed"), ex);
                 }
             }
+            var recovered = new List<DownloadData>();
             if (state != null)
             {
                 ValidateSettings(state.Settings);
@@ -109,10 +113,12 @@ public sealed class DownloadEngine : IAsyncDisposable
                     }
                     ValidateUrl(job.Url);
                     if (job.Id == Guid.Empty || _jobs.Any(j => j.Id == job.Id) ||
-                        job.FileName != CleanFileName(job.FileName) || !Path.IsPathFullyQualified(job.Directory) ||
+                        string.IsNullOrWhiteSpace(job.FileName) || job.FileName.Length > 255 || job.FileName != SanitizeFileName(job.FileName, limitLength: false) || !Path.IsPathFullyQualified(job.Directory) ||
                         (job.TempDirectory != null && !Path.IsPathFullyQualified(job.TempDirectory)) ||
                         (job.Referrer != null && (!Uri.TryCreate(job.Referrer, UriKind.Absolute, out var savedRef) || savedRef.Scheme is not ("http" or "https"))) ||
                         job.Connections is < 1 or > 32) throw new InvalidDataException(L.Get("InvalidSavedDownload"));
+                    if (job.AudioUrl != null) ValidateUrl(job.AudioUrl);
+                    var savedStatus = job.Status;
                     if (job.IsScheduled && job.Status is DownloadStatus.Queued or DownloadStatus.Connecting or DownloadStatus.Downloading or DownloadStatus.Retrying)
                     {
                         job.Status = DownloadStatus.Scheduled;
@@ -126,11 +132,13 @@ public sealed class DownloadEngine : IAsyncDisposable
                     }
                     else if (job.Status is DownloadStatus.Downloading or DownloadStatus.Connecting or DownloadStatus.Pausing or DownloadStatus.Queued or DownloadStatus.Retrying)
                         job.Status = DownloadStatus.Paused;
+                    if (job.Status != savedStatus) recovered.Add(job);
                     _jobs.Add(job);
                 }
             }
             // The database transaction must commit before the legacy file is renamed.
             if (stored == null || migratedLegacy) await _store.SaveAsync(_settings, _jobs.Select(j => j.Copy()).ToList());
+            else if (recovered.Count > 0) await _store.SaveDeltaAsync(null, recovered, []);
             if (migratedLegacy)
             {
                 try { File.Move(StatePath, StatePath + ".migrated-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + ".bak"); }
@@ -195,7 +203,22 @@ public sealed class DownloadEngine : IAsyncDisposable
         j.SupportsRanges && (j.ETag != null || j.LastModified != null), j.Connections,
         j.Segments.Select(s => new SegmentSnapshot(s.Start, s.End, s.DownloadedBytes)).ToArray(),
         j.CreatedAt, j.CompletedAt, j.Error, j.Notice, j.ScheduledAt, j.MediaChoice,
-        j.NetworkInterfaces.ToArray(), j.Referrer, j.IsAppUpdate, j.AppUpdateVersion);
+        j.NetworkInterfaces.ToArray(), j.Referrer, j.IsAppUpdate, j.AppUpdateVersion, j.UpdateSha256);
+
+    public async Task<Guid> RedownloadAsync(Guid id)
+    {
+        await InitializeAsync();
+        DownloadRequest request;
+        lock (_gate)
+        {
+            var job = Find(id);
+            request = new(job.Url, job.FileName, job.Connections, job.Directory, Proxy: job.Proxy,
+                MediaChoice: job.MediaChoice, NetworkInterfaces: job.NetworkInterfaces.ToArray(),
+                TemporaryDirectory: job.TempDirectory, Referrer: job.Referrer, IsAppUpdate: job.IsAppUpdate,
+                AppUpdateVersion: job.AppUpdateVersion, UpdateSha256: job.UpdateSha256, AudioUrl: job.AudioUrl);
+        }
+        return await AddAsync(request);
+    }
 
     public async Task<Guid> AddAsync(DownloadRequest request)
     {
@@ -221,6 +244,9 @@ public sealed class DownloadEngine : IAsyncDisposable
                 throw new ArgumentException(L.Get("InvalidUrl"));
             referrer = refUri.AbsoluteUri;
         }
+        var audioUrl = !isYouTube && (mediaChoice == "mp3" || mediaChoice?.StartsWith("mux:", StringComparison.Ordinal) == true)
+            ? request.AudioUrl ?? GenericMedia.GetPairedAudioUrl(request.Url.Trim()) : null;
+        if (audioUrl != null) ValidateUrl(audioUrl);
         customProxy?.Validate();
         if (request.ScheduledAt is { } scheduledAt && scheduledAt <= DateTimeOffset.UtcNow)
             throw new ArgumentException(L.Get("ScheduleMustBeFuture"));
@@ -246,7 +272,7 @@ public sealed class DownloadEngine : IAsyncDisposable
             job = new()
             {
                 Id = Guid.NewGuid(), Url = request.Url.Trim(), Directory = directory, TempDirectory = tempDirectory,
-                FileName = UniqueName(CleanFileName(name), directory),
+                FileName = UniqueName(name, directory),
                 CustomFileName = !string.IsNullOrWhiteSpace(request.FileName),
                 Connections = request.Connections ?? _settings.ConnectionsPerDownload,
                 Status = request.ScheduledAt == null ? DownloadStatus.Queued : DownloadStatus.Scheduled,
@@ -256,6 +282,8 @@ public sealed class DownloadEngine : IAsyncDisposable
                 Proxy = customProxy,
                 MediaChoice = mediaChoice,
                 Referrer = referrer,
+                AudioUrl = audioUrl,
+                UpdateSha256 = request.UpdateSha256,
                 IsAppUpdate = request.IsAppUpdate,
                 AppUpdateVersion = string.IsNullOrWhiteSpace(request.AppUpdateVersion) ? null : request.AppUpdateVersion.Trim(),
                 NetworkInterfaces = [.. networkInterfaces],
@@ -364,22 +392,39 @@ public sealed class DownloadEngine : IAsyncDisposable
             await EnsureWritableDirectoryAsync(settings.DownloadDirectory);
             if (!string.IsNullOrEmpty(settings.TemporaryDirectory))
                 await EnsureWritableDirectoryAsync(settings.TemporaryDirectory);
-            if (!string.IsNullOrEmpty(settings.Proxy.Host) && !string.IsNullOrEmpty(settings.Proxy.Username))
-                await _passwordStore.SetAsync(settings.Proxy.PasswordKey, settings.Proxy.Password);
-            lock (_gate)
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            var proxy = settings.Proxy;
+            var replacement = proxy == Settings.Proxy ? null : new DownloadTransport(proxy, _options);
+            var hasSecret = !string.IsNullOrEmpty(proxy.Host) && !string.IsNullOrEmpty(proxy.Username);
+            try
             {
-                ObjectDisposedException.ThrowIf(_disposed != 0, this);
-                if (settings.Proxy != _settings.Proxy)
+                var previous = hasSecret ? await _passwordStore.GetAsync(proxy.PasswordKey) : null;
+                if (hasSecret) await _passwordStore.SetAsync(proxy.PasswordKey, proxy.Password);
+                try
                 {
-                    var transport = new DownloadTransport(settings.Proxy, _options);
-                    _transport.Release();
-                    _transport = transport;
+                    await _storeLock.WaitAsync();
+                    try { await _store.SaveDeltaAsync(settings, [], []); }
+                    finally { _storeLock.Release(); }
                 }
-                _settings = settings;
-                MarkSettingsDirty();
-                L.SetLanguage(settings.Language);
+                catch (Exception ex)
+                {
+                    if (hasSecret) await _passwordStore.SetAsync(proxy.PasswordKey, previous ?? "");
+                    throw new IOException(L.Get("CheckpointFailed"), ex);
+                }
+                lock (_gate)
+                {
+                    if (replacement != null)
+                    {
+                        _transport.Release();
+                        _transport = replacement;
+                        replacement = null;
+                    }
+                    _settings = settings;
+                    Interlocked.Increment(ref _stateVersion);
+                    L.SetLanguage(settings.Language);
+                }
             }
-            await SaveAsync();
+            finally { replacement?.Release(); }
         }
         finally { _settingsLock.Release(); }
     }
@@ -423,7 +468,7 @@ public sealed class DownloadEngine : IAsyncDisposable
             foreach (var (id, running) in _running)
             {
                 var job = _jobs.FirstOrDefault(j => j.Id == id);
-                if (job == null) continue;
+                if (job?.Status is not (DownloadStatus.Connecting or DownloadStatus.Downloading or DownloadStatus.Retrying)) continue;
                 job.Status = DownloadStatus.Pausing;
                 MarkJobDirty(job.Id);
                 running.Cancellation.Cancel();
@@ -679,7 +724,7 @@ public sealed class DownloadEngine : IAsyncDisposable
         try
         {
             var retryCount = Settings.DownloadRetryCount;
-            var policy = Policy.Handle<Exception>(ex => TransferRetry.IsTransient(ex, cancellation)).WaitAndRetryAsync(retryCount,
+            var policy = Policy.Handle<Exception>(ex => TransferRetry.IsTransient(ex, cancellation)).WaitAndRetryAsync(job.MediaChoice == null ? 0 : retryCount,
                 attempt => TransferRetry.GetDelay(attempt - 1, _options.RetryDelay),
                 (ex, delay, attempt, context) => { lock (_gate) { if (!cancellation.IsCancellationRequested) { job.Status = DownloadStatus.Retrying; MarkJobDirty(job.Id); } } });
             await policy.ExecuteAsync(async token =>
@@ -698,14 +743,14 @@ public sealed class DownloadEngine : IAsyncDisposable
                         mediaFile = await YouTubeMedia.DownloadAsync(job.Url, selection, work, routeSlot!.Transport.Client, (bytes, total) =>
                         {
                             lock (_gate) { job.Segments[0].DownloadedBytes = bytes; job.TotalBytes = total; }
-                        }, token, notice => { lock (_gate) { job.Notice = notice; MarkJobDirty(job.Id); } }, job.Connections);
+                        }, token, notice => { lock (_gate) { job.Notice = notice; MarkJobDirty(job.Id); } }, job.Connections, retryCount);
                     }
                     else
                     {
                         mediaFile = await GenericMedia.DownloadAsync(job.Url, selection, work, job.Referrer, routeSlot!.Transport.Client, (bytes, total) =>
                         {
                             lock (_gate) { job.Segments[0].DownloadedBytes = bytes; job.TotalBytes = total; }
-                        }, token, job.Connections);
+                        }, token, job.Connections, job.AudioUrl, retryCount);
                     }
                     routes.RecordSuccess(routeSlot, 0);
                 }
@@ -735,7 +780,7 @@ public sealed class DownloadEngine : IAsyncDisposable
             }
             else
             {
-            var remote = await ProbeWithRetryAsync(routes, job.Url, token, Math.Min(2, _options.RetryCount), job.Referrer);
+            var remote = await ProbeWithRetryAsync(routes, job.Url, token, retryCount, job.Referrer);
             cancellation.ThrowIfCancellationRequested();
             lock (_gate)
             {
@@ -746,10 +791,10 @@ public sealed class DownloadEngine : IAsyncDisposable
                 if (!canKeep)
                 {
                     if (job.BytesWritten > 0) job.Notice = L.Get("RestartNotice");
-                    job.Segments = CreateSegments(remote.Length, remote.Ranges ? job.Connections : 1);
+                    job.Segments = CreateSegments(remote.Length == 0 && !remote.EmptyRange ? null : remote.Length, remote.Ranges ? job.Connections : 1);
                 }
                 if (!job.CustomFileName && job.BytesWritten == 0 && remote.FileName is { Length: > 0 })
-                    job.FileName = UniqueName(CleanFileName(remote.FileName), job.Directory, job.Id);
+                    job.FileName = UniqueName(remote.FileName, job.Directory, job.Id);
                 job.TotalBytes = remote.Length;
                 job.SupportsRanges = remote.Ranges;
                 job.ETag = remote.ETag;
@@ -766,7 +811,7 @@ public sealed class DownloadEngine : IAsyncDisposable
                 if (job.TotalBytes is > 0) TrySetSparse(handle, true);
                 RandomAccess.SetLength(handle, job.TotalBytes ?? job.BytesWritten);
                 lock (_gate) { job.Status = DownloadStatus.Downloading; MarkJobDirty(job.Id); }
-                if (job.TotalBytes != 0)
+                if (!remote.EmptyRange)
                 {
                     using var siblings = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                     using var redirects = new RedirectCoordinator(new Uri(job.Url), remote.ResolvedUri);
@@ -969,7 +1014,7 @@ public sealed class DownloadEngine : IAsyncDisposable
                                                 seg.StallRescueTriggered = true;
                                                 cancelCts = cts;
                                             }
-                                            else if (seg.Attempt < _options.RetryCount)
+                                            else if (seg.Attempt < retryCount)
                                             {
                                                 seg.StallRescueTriggered = false;
                                                 cancelCts = cts;
@@ -1055,7 +1100,7 @@ public sealed class DownloadEngine : IAsyncDisposable
                                     () => { if (!releasedForRetry) { releasedForRetry = true; concurrency.Release(); } },
                                     async ct => { if (releasedForRetry) { await concurrency.AcquireAsync(ct); releasedForRetry = false; } },
                                     RecordHeaderLatency,
-                                    preferFastestInitial: isTailSteal);
+                                    retryCount, preferFastestInitial: isTailSteal);
                                 var segElapsed = Math.Max(0.005, Stopwatch.GetElapsedTime(segStartTicks).TotalSeconds);
                                 var segDelta = segment.DownloadedBytes - segStartBytes;
                                 if (segDelta >= 64 * 1024)
@@ -1096,6 +1141,20 @@ public sealed class DownloadEngine : IAsyncDisposable
                 cancellation.ThrowIfCancellationRequested();
                 RandomAccess.FlushToDisk(handle);
                 if (job.TotalBytes is > 0) TrySetSparse(handle, false);
+            }
+            if (job.IsAppUpdate)
+            {
+                try
+                {
+                    await using var installer = File.OpenRead(job.PartialPath);
+                    await AppUpdater.VerifyInstallerAsync(installer, job.UpdateSha256, token);
+                }
+                catch (InvalidDataException)
+                {
+                    // A failed integrity check cannot be resumed from the same bytes.
+                    File.Delete(job.PartialPath);
+                    throw;
+                }
             }
             await PublishCompletedFileAsync(job, job.PartialPath, job.FileName, token, () => job.TotalBytes = job.BytesWritten);
             }
@@ -1162,10 +1221,10 @@ public sealed class DownloadEngine : IAsyncDisposable
         lock (_gate) { ObjectDisposedException.ThrowIf(_disposed != 0, this); _transport.AddReference(); return _transport; }
     }
 
-    public async Task<MediaProbeResult> ProbeBrowserMediaAsync(MediaProbeRequest request, CancellationToken cancellationToken = default)
+    public async Task<MediaProbeResult> ProbeBrowserMediaAsync(MediaProbeRequest request, CancellationToken cancellationToken = default, ProxySettings? proxy = null)
     {
         await InitializeAsync();
-        var transport = AcquireTransport();
+        var transport = AcquireTransport(proxy);
         try { return await GenericMedia.InspectAsync(request, transport.Client, cancellationToken); }
         finally { transport.Release(); }
     }
@@ -1205,13 +1264,12 @@ public sealed class DownloadEngine : IAsyncDisposable
         finally { transport.Release(); }
     }
 
-    public async Task<long?> GetRemoteSizeAsync(string url, CancellationToken cancellationToken = default)
+    public async Task<long?> GetRemoteSizeAsync(string url, CancellationToken cancellationToken = default, ProxySettings? proxy = null)
     {
         if (YouTubeMedia.IsYouTube(url)) return null;
         await InitializeAsync();
         ValidateUrl(url);
-        DownloadTransport transport;
-        lock (_gate) { ObjectDisposedException.ThrowIf(_disposed != 0, this); transport = _transport; transport.AddReference(); }
+        var transport = AcquireTransport(proxy);
         try { return (await ProbeWithRetryAsync(transport.Client, url.Trim(), cancellationToken)).Length; }
         finally { transport.Release(); }
     }
@@ -1271,12 +1329,12 @@ public sealed class DownloadEngine : IAsyncDisposable
                     attempt--;
                     continue;
                 }
-                if (TransferRetry.IsTransient(ex, token) && attempt < (maxRetries ?? _options.RetryCount))
+                if (TransferRetry.IsTransient(ex, token) && attempt < (maxRetries ?? Settings.DownloadRetryCount))
                     await Task.Delay(TransferRetry.GetDelay(attempt, _options.RetryDelay, ex), token);
                 else
                     throw;
             }
-            catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < (maxRetries ?? _options.RetryCount))
+            catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < (maxRetries ?? Settings.DownloadRetryCount))
             {
                 await Task.Delay(TransferRetry.GetDelay(attempt, _options.RetryDelay, ex), token);
             }
@@ -1292,7 +1350,7 @@ public sealed class DownloadEngine : IAsyncDisposable
         for (var attempt = 0; ; attempt++)
         {
             try { return await ProbeOnceAsync(http, url, token, referrer); }
-            catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < (maxRetries ?? _options.RetryCount))
+            catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < (maxRetries ?? Settings.DownloadRetryCount))
             {
                 await Task.Delay(TransferRetry.GetDelay(attempt, _options.RetryDelay, ex), token);
             }
@@ -1315,14 +1373,24 @@ public sealed class DownloadEngine : IAsyncDisposable
             throw new InvalidDataException(L.Get("InvalidRange"));
         var name = response.Content.Headers.ContentDisposition?.FileNameStar ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"');
         var resolved = response.RequestMessage?.RequestUri ?? new Uri(url);
+        // A zero-byte 200 may be a response specific to the probe. Confirm it with a full GET.
         var result = new RemoteFile(ranges ? range!.Length : empty ? 0 : response.Content.Headers.ContentLength,
             ranges, response.Headers.ETag is { IsWeak: false } etag ? etag.ToString() : null,
-            response.Content.Headers.LastModified, name, resolved);
+            response.Content.Headers.LastModified, name, resolved, empty);
         // Drain the 1-byte probe body so SocketsHttpHandler returns the warmed TLS socket to the pool.
         if (ranges && response.Content.Headers.ContentLength == 1)
         {
-            await using var body = await response.Content.ReadAsStreamAsync(token);
-            await body.CopyToAsync(Stream.Null, 1, token);
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+            idle.CancelAfter(_options.IdleTimeout);
+            try
+            {
+                await using var body = await response.Content.ReadAsStreamAsync(idle.Token);
+                await body.CopyToAsync(Stream.Null, 1, idle.Token);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                throw new TimeoutException(L.Get("IdleTimeout"));
+            }
         }
         return result;
     }
@@ -1338,6 +1406,7 @@ public sealed class DownloadEngine : IAsyncDisposable
         Action releasePermit,
         Func<CancellationToken, Task> reacquirePermitAsync,
         Action<double> recordHeaderLatency,
+        int retryCount,
         bool preferFastestInitial = false)
     {
         var readBuf = ArrayPool<byte>.Shared.Rent(_options.BufferSize);
@@ -1497,8 +1566,19 @@ public sealed class DownloadEngine : IAsyncDisposable
                             (job.ETag != null && response.Headers.ETag is { } etag && etag.ToString() != job.ETag))
                             throw new InvalidDataException(L.Get("RangeChanged"));
                     }
-                    else if (response.StatusCode != HttpStatusCode.OK)
-                        throw new InvalidDataException(L.Get("InvalidFullResponse"));
+                    else
+                    {
+                        if (response.StatusCode != HttpStatusCode.OK)
+                            throw new InvalidDataException(L.Get("InvalidFullResponse"));
+                        // A probe is only a hint. A full response can have changed or be chunked.
+                        var actual = response.Content.Headers.ContentLength;
+                        RandomAccess.SetLength(handle, actual ?? 0);
+                        lock (_gate)
+                        {
+                            job.TotalBytes = actual;
+                            segment.End = requestedEnd = actual - 1;
+                        }
+                    }
                     if (requestedEnd is { } end && response.Content.Headers.ContentLength is { } length && length != end - offset + 1)
                         throw new InvalidDataException(L.Get("InvalidResponseLength"));
 
@@ -1698,12 +1778,12 @@ public sealed class DownloadEngine : IAsyncDisposable
                         attempt--;
                         continue;
                     }
-                    if (_options.RetryCount > 0 && job.SupportsRanges && attemptBytes >= 256 * 1024 && !TransferRetry.IsRateLimited(ex) && progressResets < 20)
+                    if (retryCount > 0 && job.SupportsRanges && attemptBytes >= 256 * 1024 && !TransferRetry.IsRateLimited(ex) && progressResets < 20)
                     {
                         attempt = -1;
                         progressResets++;
                     }
-                    else if (attempt >= _options.RetryCount) throw;
+                    else if (attempt >= retryCount) throw;
                     ReleaseRouteSlot();
                     releasePermit();
                     ResetUnrangedSegment();
@@ -1779,12 +1859,6 @@ public sealed class DownloadEngine : IAsyncDisposable
         Interlocked.Increment(ref _stateVersion);
     }
 
-    private void MarkSettingsDirty()
-    {
-        _settingsDirty = true;
-        Interlocked.Increment(ref _stateVersion);
-    }
-
     private static void ResetRuntimeTelemetry(SegmentData segment)
     {
         segment.LastActivityTicks = Stopwatch.GetTimestamp();
@@ -1802,17 +1876,12 @@ public sealed class DownloadEngine : IAsyncDisposable
     private async Task<bool> SaveAsync()
     {
         await _storeLock.WaitAsync();
-        var saveSettings = false;
         List<DownloadData> dirtyCopies = [];
         List<Guid> removedIds = [];
         try
         {
-            DownloadSettings settings;
             lock (_gate)
             {
-                settings = _settings;
-                saveSettings = _settingsDirty;
-                _settingsDirty = false;
                 foreach (var id in _running.Keys)
                 {
                     var job = _jobs.FirstOrDefault(j => j.Id == id);
@@ -1821,7 +1890,7 @@ public sealed class DownloadEngine : IAsyncDisposable
                     if (!_lastCheckpoint.TryGetValue(id, out var prev) || prev != current)
                         _dirtyJobs.Add(id);
                 }
-                if (_dirtyJobs.Count == 0 && _removedJobs.Count == 0 && !saveSettings) return true;
+                if (_dirtyJobs.Count == 0 && _removedJobs.Count == 0) return true;
                 foreach (var id in _dirtyJobs)
                 {
                     var job = _jobs.FirstOrDefault(j => j.Id == id);
@@ -1841,14 +1910,13 @@ public sealed class DownloadEngine : IAsyncDisposable
                 _dirtyJobs.Clear();
                 _removedJobs.Clear();
             }
-            await _store.SaveDeltaAsync(saveSettings ? settings : null, dirtyCopies, removedIds);
+            await _store.SaveDeltaAsync(null, dirtyCopies, removedIds);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or DbUpdateException)
         {
             lock (_gate)
             {
-                if (saveSettings) _settingsDirty = true;
                 foreach (var copy in dirtyCopies) _dirtyJobs.Add(copy.Id);
                 foreach (var id in removedIds) _removedJobs.Add(id);
             }
@@ -2011,25 +2079,40 @@ public sealed class DownloadEngine : IAsyncDisposable
 
     private string UniqueName(string name, string directory, Guid? except = null)
     {
+        name = CleanFileName(name);
         var stem = Path.GetFileNameWithoutExtension(name);
         var extension = Path.GetExtension(name);
         var candidate = name;
         for (var i = 1; File.Exists(Path.Combine(directory, candidate)) ||
             _jobs.Any(j => j.Id != except && j.Directory.Equals(directory, StringComparison.OrdinalIgnoreCase) && j.FileName.Equals(candidate, StringComparison.OrdinalIgnoreCase)); i++)
-            candidate = $"{stem} ({i}){extension}";
+        {
+            var suffix = $" ({i})";
+            var ext = Prefix(extension, MaxNameLength - suffix.Length - 1).TrimEnd(' ', '.');
+            candidate = Prefix(stem, MaxNameLength - suffix.Length - ext.Length) + suffix + ext;
+        }
         return candidate;
     }
 
-    public static string CleanFileName(string? name)
+    private const int MaxNameLength = 180;
+    private static string Prefix(string value, int limit)
+    {
+        if (value.Length <= limit) return value;
+        return value[..(char.IsHighSurrogate(value[limit - 1]) ? limit - 1 : limit)];
+    }
+
+    public static string CleanFileName(string? name) => SanitizeFileName(name, limitLength: true);
+
+    private static string SanitizeFileName(string? name, bool limitLength)
     {
         name = (name ?? "download.bin").Replace('\\', '/').Split('/').Last();
         var invalid = Path.GetInvalidFileNameChars().Concat("<>:\"/\\|?*").ToHashSet();
         name = new string(name.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        if (limitLength && name.Length > MaxNameLength)
+            name = (Prefix(name, 150) + Prefix(Path.GetExtension(name), 20)).TrimEnd(' ', '.');
         if (string.IsNullOrWhiteSpace(name)) name = "download.bin";
-        if (name.Length > 180) name = name[..150] + Path.GetExtension(name)[..Math.Min(20, Path.GetExtension(name).Length)];
         var stem = name.Split('.')[0].ToUpperInvariant();
         if (new[] { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" }.Contains(stem) ||
-            (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3]))) name = "_" + name;
+            (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3]))) name = "_" + (limitLength ? Prefix(name, MaxNameLength - 1).TrimEnd(' ', '.') : name);
         return name;
     }
 
@@ -2078,7 +2161,7 @@ public sealed class DownloadEngine : IAsyncDisposable
     }
 
     private sealed class StallRescueException : Exception;
-    private sealed record RemoteFile(long? Length, bool Ranges, string? ETag, DateTimeOffset? LastModified, string? FileName, Uri ResolvedUri);
+    private sealed record RemoteFile(long? Length, bool Ranges, string? ETag, DateTimeOffset? LastModified, string? FileName, Uri ResolvedUri, bool EmptyRange);
     private sealed class RunningDownload(CancellationTokenSource cancellation, DownloadTransport transport)
     {
         public DownloadTransport Transport { get; } = transport;

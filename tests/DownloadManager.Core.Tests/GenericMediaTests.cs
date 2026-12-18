@@ -394,6 +394,23 @@ internal static class GenericMediaTests
                 Check(new FileInfo(mp3Done.DestinationPath).Length > 0 && mp3Done.DestinationPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase),
                     "Split-stream MP3 extraction failed");
                 Check(await YouTubeMedia.HasStreamAsync(ffmpeg, mp3Done.DestinationPath, "a", CancellationToken.None), "Converted MP3 missing audio stream");
+                var scheduled = new EngineOptions(Path.Combine(splitRoot, "scheduled"), Path.Combine(splitRoot, "later"));
+                Guid scheduledId;
+                await using (var pending = new DownloadEngine(scheduled))
+                    scheduledId = await pending.AddAsync(new(splitProbe.Choices[0].Url!, "scheduled.mp4",
+                        ScheduledAt: DateTimeOffset.UtcNow.AddDays(1), MediaChoice: "mux:0", Referrer: expectedReferrer));
+                var stored = (await new DownloadStore(scheduled.StateDirectory).LoadAsync())!.Value.Jobs.Single();
+                Check(stored.AudioUrl == splitProbe.Choices[1].Url, "Audio pairing lost in SQLite");
+                // Replace the process cache with an unpaired probe, as after a process restart.
+                await GenericMedia.InspectAsync(new(splitProbe.Choices[0].Url!, Referrer: expectedReferrer), http, CancellationToken.None);
+                Check(GenericMedia.GetPairedAudioUrl(splitProbe.Choices[0].Url!) == null, "Test still has cached audio");
+                await using (var restored = new DownloadEngine(scheduled))
+                {
+                    await restored.StartNowAsync(scheduledId);
+                    var done = await WaitForCompletedAsync(restored, scheduledId);
+                    Check(await YouTubeMedia.HasStreamAsync(ffmpeg, done.DestinationPath, "a", CancellationToken.None), "Scheduled output missing audio");
+                }
+
                 Check(missingReferrerHits.IsEmpty, "Referrer header missing on split-stream requests");
             });
 

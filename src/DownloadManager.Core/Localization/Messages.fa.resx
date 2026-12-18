@@ -597,4 +597,5 @@
   <data name="AppUpdateReadyHelp"><value>نسخهٔ {0} نرم‌افزار Flux با موفقیت دانلود شد و آمادهٔ نصب است.</value></data>
   <data name="AppUpdateNoVersionHelp"><value>فایل نصبی نسخهٔ جدید نرم‌افزار Flux دانلود شد و آمادهٔ اجرا است.</value></data>
   <data name="InstallUpdate"><value>نصب آپدیت</value></data>
+  <data name="UpdateIntegrityFailed"><value>اعتبار فایل نصب تأیید نشد. دوباره به‌روزرسانی را بررسی کنید.</value></data>
 </root>

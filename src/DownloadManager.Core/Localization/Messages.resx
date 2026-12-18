@@ -597,4 +597,5 @@
   <data name="AppUpdateReadyHelp"><value>Version {0} of Flux Download Manager is ready to install.</value></data>
   <data name="AppUpdateNoVersionHelp"><value>The new Flux Download Manager installer is ready to run.</value></data>
   <data name="InstallUpdate"><value>Install update</value></data>
+  <data name="UpdateIntegrityFailed"><value>Installer verification failed. Check for updates again.</value></data>
 </root>

@@ -83,7 +83,7 @@ public sealed class AppUpdateCoordinator : IAsyncDisposable
 
             if (info.HasUpdate)
             {
-                if (fromScheduler && _engine.Settings.AutoDownloadUpdates)
+                if (fromScheduler && _engine.Settings.AutoDownloadUpdates && AppUpdater.IsOfficialInstaller(info))
                 {
                     var queuedId = await StartUpdateDownloadAsync(info, onlyIfNotAlreadyQueued: true);
                     if (queuedId is { } id)
@@ -117,7 +117,7 @@ public sealed class AppUpdateCoordinator : IAsyncDisposable
 
     public async Task<Guid?> StartUpdateDownloadAsync(AppUpdateInfo info, bool onlyIfNotAlreadyQueued = false)
     {
-        if (string.IsNullOrWhiteSpace(info.DownloadUrl))
+        if (string.IsNullOrWhiteSpace(info.DownloadUrl) || !AppUpdater.IsOfficialInstaller(info))
             return null;
 
         if (onlyIfNotAlreadyQueued)
@@ -141,7 +141,7 @@ public sealed class AppUpdateCoordinator : IAsyncDisposable
             info.DownloadUrl,
             FileName: fileName,
             IsAppUpdate: true,
-            AppUpdateVersion: info.TagName));
+            AppUpdateVersion: info.TagName, UpdateSha256: info.Sha256));
         StateChanged?.Invoke();
         return id;
     }

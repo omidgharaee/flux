@@ -1,7 +1,7 @@
 const NATIVE_HOST = "com.flux.downloadmanager";
 const VIDEO_EXT_RE = /\.(mp4|m4v|mkv|webm|mov|avi|flv|f4v|wmv|asf|3gp|3g2|ogv|ogg|mpg|mpeg|m2v|ts|mts|m2ts|vob|rm|rmvb|divx|mxf)(?:$|[?#])/i;
 const AUDIO_EXT_RE = /\.(mp3|m4a|aac|opus|ogg|wav|flac|weba|mp4a)(?:$|[?#])/i;
-const MANIFEST_EXT_RE = /\.(m3u8|mpd)(?:$|[?#])/i;
+const HLS_EXT_RE = /\.m3u8(?:$|[?#])/i;
 const SEGMENT_NOISE_RE = /(?:^|[/?&._-])(m4s|cmfv|cmfa)(?:$|[/?&#])|[?&](range|sq|itag)=|\/init\.mp4(?:$|[?#])|(chunk|seg(?:ment)?|frag(?:ment)?|part)[_-]?\d+\.(ts|m4s|mp4|webm|aac)(?:$|[?#])/i;
 
 // Tab -> recent detected media URLs, plus pending request referer hints.
@@ -30,7 +30,7 @@ function classifyUrl(url, contentType) {
   if (parsed.hostname === "googlevideo.com" || parsed.hostname.endsWith(".googlevideo.com")) return null;
 
   const mime = (contentType || "").split(";")[0].trim().toLowerCase();
-  if (MANIFEST_EXT_RE.test(url) || mime === "application/vnd.apple.mpegurl" || mime === "application/x-mpegurl" || mime === "audio/mpegurl" || mime === "application/x-mpeg-url") {
+  if (HLS_EXT_RE.test(url) || mime === "application/vnd.apple.mpegurl" || mime === "application/x-mpegurl" || mime === "audio/mpegurl" || mime === "application/x-mpeg-url") {
     return { kind: "hls", mimeType: mime || "application/vnd.apple.mpegurl" };
   }
   if (/\.mpd(?:$|[?#])/i.test(url) || mime === "application/dash+xml") {

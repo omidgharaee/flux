@@ -26,6 +26,9 @@ namespace DownloadManager.Core.Migrations
                     b.Property<string>("AppUpdateVersion")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("AudioUrl")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("TEXT");
 
@@ -105,6 +108,9 @@ namespace DownloadManager.Core.Migrations
 
                     b.Property<long?>("TotalBytes")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("UpdateSha256")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Url")
                         .IsRequired()

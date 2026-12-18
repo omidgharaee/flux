@@ -71,7 +71,7 @@ public static class GenericMedia
     };
 
     private sealed record DirectMediaHint(string? BestAudioUrl, IReadOnlyList<string> SiblingUrls, long ExpiresAtTicks);
-    private static readonly ConcurrentDictionary<string, DirectMediaHint> DirectHintCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DirectMediaHint> DirectHintCache = new(StringComparer.Ordinal);
 
     public static bool IsSupportedChoice(string url, string? choice)
     {
@@ -207,7 +207,7 @@ public static class GenericMedia
         HttpClient http,
         Action<long, long?> progress,
         CancellationToken token,
-        int connections = 8)
+        int connections = 8, string? pairedAudioUrl = null, int retryCount = 3)
     {
         var ffmpeg = Path.Combine(AppContext.BaseDirectory, "MediaTools", "ffmpeg.exe");
         if (!File.Exists(ffmpeg)) throw new IOException(L.Get("MediaToolsMissing"));
@@ -236,15 +236,15 @@ public static class GenericMedia
         }
 
         if (LooksLikeMpdUrl(url) || selection.StartsWith("dash:", StringComparison.Ordinal))
-            return await DownloadMpdAsync(url, selection, workDirectory, validReferrer, ffmpeg, http, progress, token, connections);
+            return await DownloadMpdAsync(url, selection, workDirectory, validReferrer, ffmpeg, http, progress, token, connections, retryCount);
 
         if (!LooksLikeHlsUrl(url) && !selection.StartsWith("hls:", StringComparison.Ordinal))
         {
             if (selection.StartsWith("mux:", StringComparison.Ordinal))
-                return await DownloadMuxedDirectAsync(url, validReferrer, workDirectory, ffmpeg, http, progress, token);
+                return await DownloadMuxedDirectAsync(url, validReferrer, workDirectory, ffmpeg, http, progress, token, pairedAudioUrl, retryCount);
 
             if (selection != "mp3") throw new InvalidDataException(L.Get("InvalidMediaChoice"));
-            return await DownloadDirectMp3Async(url, validReferrer, workDirectory, ffmpeg, http, progress, token);
+            return await DownloadDirectMp3Async(url, validReferrer, workDirectory, ffmpeg, http, progress, token, pairedAudioUrl, retryCount);
         }
 
         var manifestText = await YouTubeHls.ReadAsync(http, url, token, allowAnyHost: true, referrer: validReferrer);
@@ -265,15 +265,15 @@ public static class GenericMedia
         string? second = null;
         if (audio == null)
         {
-            first = await YouTubeHls.DownloadAsync(http, video, workDirectory, progress, token, connections, allowAnyHost: true, referrer: validReferrer);
+            first = await YouTubeHls.DownloadAsync(http, video, workDirectory, progress, token, connections, allowAnyHost: true, referrer: validReferrer, retryCount: retryCount);
         }
         else
         {
             long videoBytes = 0, audioBytes = 0;
             var gate = new object();
             using var pairCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var videoTask = YouTubeHls.DownloadAsync(http, video, workDirectory, (b, _) => { lock (gate) { videoBytes = b; progress(videoBytes + audioBytes, null); } }, pairCts.Token, Math.Max(2, (connections * 3) / 4), allowAnyHost: true, referrer: validReferrer);
-            var audioTask = YouTubeHls.DownloadAsync(http, audio, workDirectory, (b, _) => { lock (gate) { audioBytes = b; progress(videoBytes + audioBytes, null); } }, pairCts.Token, Math.Max(1, connections / 4), allowAnyHost: true, referrer: validReferrer);
+            var videoTask = YouTubeHls.DownloadAsync(http, video, workDirectory, (b, _) => { lock (gate) { videoBytes = b; progress(videoBytes + audioBytes, null); } }, pairCts.Token, Math.Max(2, (connections * 3) / 4), allowAnyHost: true, referrer: validReferrer, retryCount: retryCount);
+            var audioTask = YouTubeHls.DownloadAsync(http, audio, workDirectory, (b, _) => { lock (gate) { audioBytes = b; progress(videoBytes + audioBytes, null); } }, pairCts.Token, Math.Max(1, connections / 4), allowAnyHost: true, referrer: validReferrer, retryCount: retryCount);
             try
             {
                 var results = await Task.WhenAll(videoTask, audioTask);
@@ -548,7 +548,7 @@ public static class GenericMedia
 
     private static async Task<string> DownloadMpdAsync(
         string url, string selection, string workDirectory, string? referrer, string ffmpeg,
-        HttpClient http, Action<long, long?> progress, CancellationToken token, int connections)
+        HttpClient http, Action<long, long?> progress, CancellationToken token, int connections, int retryCount)
     {
         var xml = await ReadTextAsync(http, url, referrer, token);
         var (videos, audios) = ParseMpd(xml, url);
@@ -601,7 +601,7 @@ public static class GenericMedia
                         AddBytes(new FileInfo(segPath).Length);
                         return;
                     }
-                    await DownloadSegmentFileAsync(http, item.Url, referrer, segPath, AddBytes, ct);
+                    await DownloadSegmentFileAsync(http, item.Url, referrer, segPath, AddBytes, ct, retryCount);
                 });
 
             await using var concat = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024);
@@ -647,7 +647,7 @@ public static class GenericMedia
         return await response.Content.ReadAsStringAsync(timeout.Token);
     }
 
-    private static async Task DownloadSegmentFileAsync(HttpClient http, string url, string? referrer, string path, Action<long> report, CancellationToken token)
+    private static async Task DownloadSegmentFileAsync(HttpClient http, string url, string? referrer, string path, Action<long> report, CancellationToken token, int retryCount)
     {
         var temp = path + ".part";
         try
@@ -683,7 +683,7 @@ public static class GenericMedia
                     File.Move(temp, path, true);
                     return;
                 }
-                catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < 3)
+                catch (Exception ex) when (TransferRetry.IsTransient(ex, token) && attempt < retryCount)
                 {
                     if (reported > 0) report(-reported);
                     if (File.Exists(temp)) File.Delete(temp);
@@ -851,10 +851,9 @@ public static class GenericMedia
         string ffmpeg,
         HttpClient http,
         Action<long, long?> progress,
-        CancellationToken token)
+        CancellationToken token, string? pairedAudioUrl, int retryCount)
     {
-        var hint = GetDirectHint(url) ?? GetDirectHint(referrer);
-        var audioUrl = hint?.BestAudioUrl;
+        var audioUrl = pairedAudioUrl ?? GetPairedAudioUrl(url);
         if (audioUrl == null && referrer != null && LooksLikeInstagramUrl(referrer))
         {
             var (_, igCands) = await TryExtractInstagramMediaAsync(referrer, http, token);
@@ -865,7 +864,7 @@ public static class GenericMedia
             }
         }
 
-        var videoPath = await DownloadDirectSourceAsync(url, referrer, workDirectory, http, progress, token, "video.bin");
+        var videoPath = await DownloadDirectSourceAsync(url, referrer, workDirectory, http, progress, token, retryCount, "video.bin");
         string? audioPath = null;
         try
         {
@@ -880,10 +879,14 @@ public static class GenericMedia
                     http,
                     (b, t) => progress(videoSize + b, t.HasValue ? videoSize + t.Value : null),
                     token,
-                    "audio.bin");
-                return await ConvertToOutputAsync(ffmpeg, videoPath, audioPath, mp3: false, workDirectory, token);
+                    retryCount, "audio.bin");
+                var output = await ConvertToOutputAsync(ffmpeg, videoPath, audioPath, mp3: false, workDirectory, token);
+                if (!await YouTubeMedia.HasStreamAsync(ffmpeg, output, "a", token))
+                    throw new InvalidDataException(L.Get("MediaNoAudioStream"));
+                return output;
             }
 
+            if (!hasAudio) throw new InvalidDataException(L.Get("MediaNoAudioStream"));
             var ext = GuessExtension(url, "");
             if (string.IsNullOrEmpty(ext) || AudioExtensions.Contains(ext)) ext = ".mp4";
             var finalPath = Path.Combine(workDirectory, "media" + ext);
@@ -904,9 +907,9 @@ public static class GenericMedia
         string ffmpeg,
         HttpClient http,
         Action<long, long?> progress,
-        CancellationToken token)
+        CancellationToken token, string? pairedAudioUrl, int retryCount)
     {
-        var sourcePath = await DownloadDirectSourceAsync(url, referrer, workDirectory, http, progress, token, "source.bin");
+        var sourcePath = await DownloadDirectSourceAsync(url, referrer, workDirectory, http, progress, token, retryCount, "source.bin");
         var extraFiles = new List<string>();
         try
         {
@@ -914,10 +917,11 @@ public static class GenericMedia
                 return await YouTubeMedia.ConvertAsync(ffmpeg, sourcePath, null, mp3: true, workDirectory, token, ".mp3");
 
             var candidatesToTry = new List<string>();
+            if (pairedAudioUrl != null) candidatesToTry.Add(pairedAudioUrl);
             var hint = GetDirectHint(url) ?? GetDirectHint(referrer);
             if (hint != null)
             {
-                if (!string.IsNullOrWhiteSpace(hint.BestAudioUrl))
+                if (!string.IsNullOrWhiteSpace(hint.BestAudioUrl) && hint.BestAudioUrl != pairedAudioUrl)
                     candidatesToTry.Add(hint.BestAudioUrl);
                 foreach (var sibling in hint.SiblingUrls)
                 {
@@ -949,7 +953,7 @@ public static class GenericMedia
                     continue;
                 try
                 {
-                    var altPath = await DownloadDirectSourceAsync(altUrl, referrer, workDirectory, http, progress, token, $"alt_{idx++}.bin");
+                    var altPath = await DownloadDirectSourceAsync(altUrl, referrer, workDirectory, http, progress, token, retryCount, $"alt_{idx++}.bin");
                     extraFiles.Add(altPath);
                     if (await YouTubeMedia.HasStreamAsync(ffmpeg, altPath, "a", token))
                         return await YouTubeMedia.ConvertAsync(ffmpeg, altPath, null, mp3: true, workDirectory, token, ".mp3");
@@ -984,7 +988,7 @@ public static class GenericMedia
         HttpClient http,
         Action<long, long?> progress,
         CancellationToken token,
-        string fileName = "source.bin")
+        int retryCount, string fileName = "source.bin")
     {
         var path = Path.Combine(workDirectory, fileName);
         var tempPath = path + ".part";
@@ -1029,7 +1033,7 @@ public static class GenericMedia
                     File.Move(tempPath, path, true);
                     return path;
                 }
-                catch (Exception ex) when (attempt < 2 && TransferRetry.IsTransient(ex, token))
+                catch (Exception ex) when (attempt < retryCount && TransferRetry.IsTransient(ex, token))
                 {
                     if (File.Exists(tempPath)) File.Delete(tempPath);
                     await Task.Delay(TransferRetry.GetDelay(attempt, TimeSpan.FromMilliseconds(350), ex), token);
@@ -1092,6 +1096,8 @@ public static class GenericMedia
         }
         DirectHintCache[key.Trim()] = new(bestAudioUrl, siblingUrls, DateTime.UtcNow.AddMinutes(30).Ticks);
     }
+
+    internal static string? GetPairedAudioUrl(string url) => GetDirectHint(url)?.BestAudioUrl;
 
     private static DirectMediaHint? GetDirectHint(string? key)
     {

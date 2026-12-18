@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -17,7 +18,8 @@ public sealed record AppUpdateInfo(
     long? AssetSize,
     string? ReleaseNotes,
     string? ReleasePageUrl,
-    DateTimeOffset CheckedAt);
+    DateTimeOffset CheckedAt,
+    string? Sha256 = null);
 
 public static class AppUpdater
 {
@@ -70,71 +72,59 @@ public static class AppUpdater
         cts.CancelAfter(TimeSpan.FromSeconds(20));
 
         var (latestStatus, latestJson) = await FetchGitHubJsonAsync(http, $"{baseUrl}/repos/{repository}/releases/latest", cts.Token);
-        string? tagName = null;
-        string? assetUrl = null;
-        string? assetName = null;
-        long? assetSize = null;
-        string? notes = null;
-        string? releasePage = null;
-
+        var assetOrigin = Uri.TryCreate(baseUrl, UriKind.Absolute, out var api) && api.IsLoopback
+            ? api.GetLeftPart(UriPartial.Authority) : "https://github.com";
+        Release? release = null;
         if (latestStatus == HttpStatusCode.OK && !string.IsNullOrWhiteSpace(latestJson))
-            ParseReleaseJson(latestJson, out tagName, out notes, out releasePage, out assetName, out assetUrl, out assetSize);
+            release = ParseRelease(latestJson, assetOrigin, repository);
         else if (latestStatus != HttpStatusCode.NotFound)
             throw new HttpRequestException(L.Get("UpdateCheckFailed"));
 
         var (tagsStatus, tagsJson) = await FetchGitHubJsonAsync(http, $"{baseUrl}/repos/{repository}/tags?per_page=10", cts.Token);
         if (tagsStatus == HttpStatusCode.OK && !string.IsNullOrWhiteSpace(tagsJson))
         {
-            var bestTagName = PickHighestVersionTag(tagsJson, tagName);
-            if (bestTagName != null && !string.Equals(bestTagName, tagName, StringComparison.OrdinalIgnoreCase))
+            var best = PickHighestVersionTag(tagsJson, release?.Tag);
+            if (best != null && best != release?.Tag)
             {
-                tagName = bestTagName;
-                assetUrl = null;
-                assetName = null;
-                assetSize = null;
-                notes = null;
-                releasePage = $"https://github.com/{repository}/releases/tag/{Uri.EscapeDataString(tagName)}";
-
-                var (relStatus, relJson) = await FetchGitHubJsonAsync(
-                    http,
-                    $"{baseUrl}/repos/{repository}/releases/tags/{Uri.EscapeDataString(tagName)}",
-                    cts.Token);
-                if (relStatus == HttpStatusCode.OK && !string.IsNullOrWhiteSpace(relJson))
-                    ParseReleaseJson(relJson, out _, out notes, out releasePage, out assetName, out assetUrl, out assetSize);
+                var (status, body) = await FetchGitHubJsonAsync(http,
+                    $"{baseUrl}/repos/{repository}/releases/tags/{Uri.EscapeDataString(best)}", cts.Token);
+                if (status == HttpStatusCode.OK && !string.IsNullOrWhiteSpace(body))
+                {
+                    var candidate = ParseRelease(body, assetOrigin, repository);
+                    if (candidate?.Tag == best && (candidate.Url != null || release?.Url == null))
+                        release = candidate;
+                }
+                else if (status == HttpStatusCode.NotFound && release?.Url == null)
+                    release = new(best, null, null, null, null);
             }
         }
-        else if (latestStatus == HttpStatusCode.NotFound)
-        {
-            throw new HttpRequestException(L.Get("UpdateCheckFailed"));
-        }
+        else if (release == null) throw new HttpRequestException(L.Get("UpdateCheckFailed"));
 
-        if (string.IsNullOrWhiteSpace(tagName) || !TryParseVersion(tagName, out var latestVer))
-        {
-            return new AppUpdateInfo(
-                CurrentVersion: currentNorm,
-                LatestVersion: currentNorm,
-                TagName: "v" + currentNorm,
-                HasUpdate: false,
-                DownloadUrl: null,
-                AssetName: null,
-                AssetSize: null,
-                ReleaseNotes: null,
-                ReleasePageUrl: $"https://github.com/{repository}/releases",
-                CheckedAt: DateTimeOffset.UtcNow);
-        }
+        var tag = release?.Tag ?? "v" + currentNorm;
+        _ = TryParseVersion(tag, out var latest);
+        return new AppUpdateInfo(currentNorm, NormalizeVersionLabel(tag), tag, latest > currentVer,
+            release?.Url, release?.Url == null ? null : Installer, release?.Size, release?.Notes,
+            release == null ? $"https://github.com/{repository}/releases" : $"https://github.com/{repository}/releases/tag/{tag}",
+            DateTimeOffset.UtcNow, release?.Hash);
+    }
 
-        var latestNorm = $"{latestVer.Major}.{latestVer.Minor}.{Math.Max(0, latestVer.Build)}";
-        return new AppUpdateInfo(
-            CurrentVersion: currentNorm,
-            LatestVersion: latestNorm,
-            TagName: tagName.Trim(),
-            HasUpdate: latestVer > currentVer,
-            DownloadUrl: assetUrl,
-            AssetName: assetName,
-            AssetSize: assetSize,
-            ReleaseNotes: string.IsNullOrWhiteSpace(notes) ? null : notes,
-            ReleasePageUrl: releasePage ?? $"https://github.com/{repository}/releases/tag/{Uri.EscapeDataString(tagName.Trim())}",
-            CheckedAt: DateTimeOffset.UtcNow);
+    private const string Installer = "Flux-Installer.exe";
+    private sealed record Release(string Tag, string? Notes, string? Url, long? Size, string? Hash);
+
+    private static bool Stable(string? tag) =>
+        tag != null && Regex.IsMatch(tag, @"\A[vV]?[0-9]+\.[0-9]+(?:\.[0-9]+)?\z") && TryParseVersion(tag, out _);
+
+    private static bool IsHash(string? hash) => hash is { Length: 64 } && hash.All(Uri.IsHexDigit);
+
+    public static bool IsOfficialInstaller(AppUpdateInfo info) =>
+        Stable(info.TagName) && IsHash(info.Sha256) && info.AssetName == Installer &&
+        info.DownloadUrl == $"https://github.com/{DefaultRepository}/releases/download/{info.TagName}/{Installer}";
+
+    public static async Task VerifyInstallerAsync(Stream file, string? sha256, CancellationToken token = default)
+    {
+        if (!IsHash(sha256) || !CryptographicOperations.FixedTimeEquals(
+            await SHA256.HashDataAsync(file, token), Convert.FromHexString(sha256!)))
+            throw new InvalidDataException(L.Get("UpdateIntegrityFailed"));
     }
 
     private static string? PickHighestVersionTag(string tagsJson, string? currentTag)
@@ -147,7 +137,7 @@ public static class AppUpdater
         foreach (var item in doc.RootElement.EnumerateArray())
         {
             var candidateTag = item.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
-            if (!TryParseVersion(candidateTag, out var ver)) continue;
+            if (!Stable(candidateTag) || !TryParseVersion(candidateTag, out var ver)) continue;
             if (bestVer == null || ver > bestVer)
             {
                 bestVer = ver;
@@ -157,56 +147,34 @@ public static class AppUpdater
         return bestTag;
     }
 
-    private static void ParseReleaseJson(
-        string json,
-        out string? tagName,
-        out string? notes,
-        out string? releasePage,
-        out string? assetName,
-        out string? assetUrl,
-        out long? assetSize)
+    private static Release? ParseRelease(string json, string origin, string repository)
     {
-        tagName = null;
-        notes = null;
-        releasePage = null;
-        assetName = null;
-        assetUrl = null;
-        assetSize = null;
-
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        if (root.TryGetProperty("tag_name", out var t) && t.ValueKind == JsonValueKind.String)
-            tagName = t.GetString();
-        if (root.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String)
-            notes = b.GetString()?.Trim();
-        if (root.TryGetProperty("html_url", out var h) && h.ValueKind == JsonValueKind.String)
-            releasePage = h.GetString();
+        static string? Read(JsonElement item, string key) =>
+            item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        var tag = Read(root, "tag_name");
+        if (tag == null || !Stable(tag) ||
+            root.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True ||
+            root.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True)
+            return null;
 
-        if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
-            return;
-
-        foreach (var asset in assets.EnumerateArray())
+        var notes = Read(root, "body")?.Trim();
+        var expected = $"{origin}/{repository}/releases/download/{tag}/{Installer}";
+        if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
-            var name = asset.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
-            var url = asset.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
-            long? size = asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out var sv) ? sv : null;
-            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(url)) continue;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) continue;
-
-            if (name.Equals("Flux-Installer.exe", StringComparison.OrdinalIgnoreCase))
+            foreach (var asset in assets.EnumerateArray())
             {
-                assetName = name;
-                assetUrl = uri.AbsoluteUri;
-                assetSize = size;
-                return;
-            }
-            if (assetUrl == null && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                assetName = name;
-                assetUrl = uri.AbsoluteUri;
-                assetSize = size;
+                if (Read(asset, "name") != Installer || Read(asset, "browser_download_url") != expected) continue;
+                var digest = Read(asset, "digest");
+                if (digest == null || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ||
+                    !IsHash(digest[7..])) continue;
+                long? size = asset.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.Number &&
+                    sz.TryGetInt64(out var length) ? length : null;
+                return new(tag, notes, expected, size, digest[7..]);
             }
         }
+        return new(tag, notes, null, null, null);
     }
 
     private static async Task<(HttpStatusCode Status, string? Body)> FetchGitHubJsonAsync(HttpClient http, string url, CancellationToken token)
