@@ -64,6 +64,7 @@
 5. When updating Flux to a newer version, open `chrome://extensions` or `edge://extensions` and click the **Reload** (`↻`) button on the **Flux Download Manager** card.
 
 ### Notes on Browser Integration
+- Right-click an HTTP or HTTPS link and choose **Download with Flux** to open the download dialog. This also works for links without a file extension.
 - **File Types Allowlist**: Customize which extensions are intercepted under **Settings → File Types** (comma, space, or newline separated; leading dots are optional; an empty list disables automatic file interception).
 - **Exclusions**: Incognito/InPrivate downloads, downloads started by other extensions, `blob:`/`data:` URLs, and browser downloads that finish before being paused stay in the browser.
 
