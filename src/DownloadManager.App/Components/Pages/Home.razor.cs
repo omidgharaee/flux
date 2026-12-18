@@ -7,7 +7,8 @@ namespace DownloadManager.App.Components.Pages;
 
 public partial class Home
 {
-    [Microsoft.AspNetCore.Components.Parameter] public bool BrowserOnly { get; set; }
+    [Microsoft.AspNetCore.Components.Parameter] public Window? BrowserWindow { get; set; }
+    private bool BrowserOnly => BrowserWindow != null;
     [Microsoft.AspNetCore.Components.Parameter] public BrowserDownload? IncomingRequest { get; set; }
     [Microsoft.AspNetCore.Components.Parameter] public Action? CloseBrowserWindow { get; set; }
     private static readonly (string Key, string Label, string Icon)[] Filters =
@@ -666,7 +667,7 @@ public partial class Home
     }
     private async Task ChooseDownloadFolder()
     {
-        try { if (await Desktop.PickFolderAsync() is { } path) NewDirectory = path; }
+        try { if (await Desktop.PickFolderAsync(BrowserWindow) is { } path) NewDirectory = path; }
         catch (Exception ex) { FormError = ex.Message; }
     }
     private void OpenBatch()

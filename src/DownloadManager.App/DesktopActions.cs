@@ -191,12 +191,12 @@ public sealed class DesktopActions
         Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
     }
 
-    public async Task<string?> PickFolderAsync()
+    public async Task<string?> PickFolderAsync(Window? owner = null)
     {
 #if WINDOWS
         var picker = new Windows.Storage.Pickers.FolderPicker();
         picker.FileTypeFilter.Add("*");
-        var window = (Microsoft.UI.Xaml.Window)Application.Current!.Windows[0].Handler!.PlatformView!;
+        var window = (Microsoft.UI.Xaml.Window)(owner ?? Application.Current!.Windows[0]).Handler!.PlatformView!;
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
         var result = await picker.PickSingleFolderAsync();
         return result?.Path;

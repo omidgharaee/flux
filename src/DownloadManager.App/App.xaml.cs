@@ -37,7 +37,7 @@ public partial class App : Application
         view.RootComponents.Add(new Microsoft.AspNetCore.Components.WebView.Maui.RootComponent
         {
             Selector = "#app", ComponentType = typeof(Components.Pages.Home),
-            Parameters = new Dictionary<string, object?> { ["BrowserOnly"] = true, ["IncomingRequest"] = request,
+            Parameters = new Dictionary<string, object?> { ["BrowserWindow"] = window, ["IncomingRequest"] = request,
                 ["CloseBrowserWindow"] = (Action)(() => MainThread.BeginInvokeOnMainThread(() => { if (_browserWindow == window) CloseWindow(window); })) }
         });
         window.Page = new ContentPage { Content = view };
@@ -54,6 +54,7 @@ public partial class App : Application
             var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
             if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
             {
+                presenter.IsAlwaysOnTop = true;
                 presenter.IsResizable = false; presenter.IsMaximizable = false; presenter.IsMinimizable = false;
             }
             var size = appWindow.Size;
@@ -98,6 +99,8 @@ public partial class App : Application
             if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window native) return;
             var icon = Path.Combine(AppContext.BaseDirectory, "appicon.ico");
             if (File.Exists(icon)) native.AppWindow.SetIcon(icon);
+            if (native.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+                presenter.IsAlwaysOnTop = true;
             native.AppWindow.Show();
             native.Activate();
         };
