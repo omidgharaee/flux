@@ -29,7 +29,12 @@ function createExtensionHarness() {
     tabs: {
       onRemoved: { addListener: f => { listeners.tabRemoved = f; } }
     },
+    contextMenus: {
+      create: options => { listeners.menu = options; },
+      onClicked: { addListener: f => { listeners.menuClick = f; } }
+    },
     runtime: {
+      onInstalled: { addListener: f => { listeners.installed = f; } },
       onMessage: { addListener: f => { listeners.runtimeMessage = f; } },
       connectNative: name => {
         calls.push(["connect", name]);
@@ -85,6 +90,24 @@ async function exercise(item, outcome) {
 }
 
 (async () => {
+  const menu = createExtensionHarness();
+  menu.listeners.installed();
+  assert.equal(menu.listeners.menu.title, "Download with Flux");
+  assert.deepEqual([...menu.listeners.menu.contexts], ["link"]);
+  const click = { menuItemId: menu.listeners.menu.id, linkUrl: "https://cdn.example.org/get?id=2", pageUrl: "https://example.org/page#part" };
+  menu.listeners.menuClick({ ...click, menuItemId: "another" });
+  menu.listeners.menuClick({ ...click, linkUrl: "file:///example" });
+  assert.equal(menu.calls.length, 0);
+  menu.setNativeResponse(({ emitMessage }) => emitMessage({ accepted: true }));
+  menu.listeners.menuClick(click);
+  await new Promise(resolve => setImmediate(resolve));
+  const payload = menu.calls.find(c => c[0] === "message")[1];
+  assert.equal(payload.url, click.linkUrl);
+  assert.equal(payload.referrer, "https://example.org/page");
+  assert.equal(payload.action, "openMedia");
+  assert.ok(!menu.calls.some(c => ["pause", "cancel", "resume"].includes(c[0])));
+  console.log("PASS Download with Flux link context menu");
+
   const item = { id: 42, url: "https://example.com/file.zip", filename: "file.zip" };
   let result = await exercise(item, "accept");
   assert.equal(result.calls.filter(c => c[0] === "pause").length, 1);

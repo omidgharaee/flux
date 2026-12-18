@@ -120,6 +120,28 @@ function sendNativeRpc(payload, timeoutMs) {
   });
 }
 
+const LINK_MENU_ID = "flux-download-link";
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: LINK_MENU_ID,
+    title: "Download with Flux",
+    contexts: ["link"],
+    targetUrlPatterns: ["http://*/*", "https://*/*"]
+  });
+});
+
+chrome.contextMenus.onClicked.addListener(info => {
+  if (info.menuItemId !== LINK_MENU_ID || !/^https?:\/\//i.test(info.linkUrl || "")) return;
+  const source = info.frameUrl || info.pageUrl;
+  // Explicit handoffs use the existing dialog path even for links without a file extension.
+  void sendNativeRpc({
+    action: "openMedia",
+    url: info.linkUrl,
+    referrer: /^https?:\/\//i.test(source || "") ? source.split("#")[0] : null
+  }, 120000);
+});
+
 // Pause the browser's download while the user decides whether Flux should take it over.
 chrome.downloads.onCreated.addListener(item => {
   const url = item.finalUrl || item.url;
