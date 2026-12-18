@@ -45,6 +45,7 @@ internal sealed class StoredDownload
     public string? Notice { get; set; }
     public DateTimeOffset? ScheduledAt { get; set; }
     public Guid? ScheduleToken { get; set; }
+    public Guid? ScheduleId { get; set; }
     public bool IsScheduled { get; set; }
     public string? MediaChoice { get; set; }
     public string? Referrer { get; set; }
@@ -71,6 +72,7 @@ internal sealed class StoredSegment
 
 internal sealed class DownloadDbContext(DbContextOptions<DownloadDbContext> options) : DbContext(options)
 {
+    public DbSet<DownloadSchedule> Schedules => Set<DownloadSchedule>();
     public DbSet<StoredSettings> Settings => Set<StoredSettings>();
     public DbSet<StoredDownload> Downloads => Set<StoredDownload>();
     public DbSet<StoredSegment> Segments => Set<StoredSegment>();

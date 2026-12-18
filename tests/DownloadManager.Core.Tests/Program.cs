@@ -212,6 +212,42 @@ try
         if (args.Contains("--completion-only")) return;
     });
     if (args.Contains("--completion-only")) return failures.Count == 0 ? 0 : 1;
+    await Test("Named queues are independent, persist and pause active members", async () =>
+    {
+        var options = Options("named-queues");
+        var next = DateTime.Today.AddDays(1);
+        var weekly = new DownloadSchedule(Guid.NewGuid(), "Night", new TimeOnly(0, 15), null, 1 << (int)next.DayOfWeek);
+        Assert(weekly.RequireNext().LocalDateTime == next.AddMinutes(15) && !weekly.Shutdown, "Wrong weekly occurrence");
+        var once = new DownloadSchedule(Guid.NewGuid(), "Tomorrow", new TimeOnly(12, 30), DateOnly.FromDateTime(next), 0);
+        Guid a, b;
+        await using (var first = new DownloadEngine(options))
+        {
+            await first.SaveScheduleAsync(weekly);
+            await first.SaveScheduleAsync(once);
+            a = await first.AddAsync(new(fixture.Url("slow"), ScheduleId: weekly.Id));
+            b = await first.AddAsync(new(fixture.Url("range"), ScheduleId: once.Id));
+            await first.SaveScheduleAsync(once with { Time = new TimeOnly(13, 30) });
+            Assert(Get(first,b).ScheduledAt?.LocalDateTime == next.AddHours(13.5), "Edit did not propagate");
+            await first.StartScheduleAsync(weekly.Id);
+            await WaitFor(first, a, j => j.Status == DownloadStatus.Downloading && j.DownloadedBytes > 50000);
+            await first.StopScheduleAsync(weekly.Id);
+            Assert(Get(first,a).Status == DownloadStatus.Paused && Get(first,b).Status == DownloadStatus.Scheduled, "Stop affected wrong queue");
+        }
+        await using var engine = new DownloadEngine(options);
+        await engine.InitializeAsync();
+        Assert(engine.Schedules.Count == 2 && !engine.Schedules.Single(q => q.Id == weekly.Id).Enabled &&
+            Get(engine,a).ScheduleId == weekly.Id, "Lost schedule state");
+        await engine.DeleteScheduleAsync(weekly.Id);
+        Assert(Get(engine,a) is { ScheduleId: null, Status: DownloadStatus.Paused }, "Delete lost the paused job");
+        var signal = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.ShutdownRequested += id => signal.TrySetResult(id);
+        await engine.SaveScheduleAsync(once with { Shutdown = true });
+        await engine.StartScheduleAsync(once.Id);
+        AssertHash(await Finish(engine,b), fixture.Bytes);
+        Assert(await signal.Task.WaitAsync(TimeSpan.FromSeconds(5)) == once.Id, "Missing shutdown signal");
+        await engine.DeleteScheduleAsync(once.Id);
+        Assert(!engine.CanShutdown(once.Id), "Deleted queue still authorized shutdown");
+    });
     await Test("Hangfire starts a scheduled download and persists its schedule", async () =>
     {
         await using var engine = NewEngine("scheduled");

@@ -54,7 +54,7 @@ else if (!BrowserOnly)
     <main>
         <header class="topbar"><div class="breadcrumb">@L.Get("Workspace") <span>/</span> <strong>@L.Get("Manager")</strong></div><div class="topbar-actions"><span class="session-label"><span class="live-dot"></span>@(Downloads.Any(d => d.IsActive) ? L.Get("Transferring") : L.Get("Ready"))</span><button class="button secondary minimal-toggle" @onclick="() => ChangeMinimalAsync(true)" title="@L.Get("MinimalView")" aria-label="@L.Get("MinimalView")"><Icon Name="compact" />@L.Get("MinimalView")</button></div></header>
         <div class="workspace">
-            <section class="page-heading"><div><div class="eyebrow"><span></span> @L.Get("Capacity")</div><h1>@L.Get("Headline")<span>.</span></h1><p>@L.Get("Subtitle")</p></div><div class="page-actions"><button class="button secondary" @onclick="OpenBatch" disabled="@(!Ready)"><Icon Name="copy" />@L.Get("BatchAdd")</button><button class="button primary" @onclick="OpenAdd" disabled="@(!Ready)"><Icon Name="plus" />@L.Get("NewDownload")</button></div></section>
+            <section class="page-heading"><div><div class="eyebrow"><span></span> @L.Get("Capacity")</div><h1>@L.Get("Headline")<span>.</span></h1><p>@L.Get("Subtitle")</p></div><div class="page-actions"><button class="button secondary" disabled="@(!Ready)" @onclick="() => ShowScheduler = true"><Icon Name="clock" />@L.Get("Scheduler")</button><button class="button secondary" @onclick="OpenBatch" disabled="@(!Ready)"><Icon Name="copy" />@L.Get("BatchAdd")</button><button class="button primary" @onclick="OpenAdd" disabled="@(!Ready)"><Icon Name="plus" />@L.Get("NewDownload")</button></div></section>
 
             @if (Engine.StorageWarning != null) { <div class="warning-banner"><Icon Name="alert" />@L.TranslateSaved(Engine.StorageWarning)</div> }
             <section class="stats" aria-label="@L.Get("Statistics")">
@@ -118,19 +118,79 @@ else if (!BrowserOnly)
                                                    OnRefresh="RefreshAdapters" />
         </div>
         <div hidden="@(AddTab != "schedule")" class="schedule-panel">
-            <h3><Icon Name="clock" />@L.Get("Scheduler")</h3><p class="field-help">@L.Get("SchedulerHelp")</p>
-            <label class="schedule-toggle"><input type="checkbox" @bind="NewScheduleEnabled" /> @L.Get("EnableSchedule")</label>
-            <label for="schedule-at">@L.Get("ScheduleDateTime")</label><input id="schedule-at" type="datetime-local" dir="ltr" value="@NewScheduleLocal" @onchange="ScheduleChanged" disabled="@(!NewScheduleEnabled)" />
-            <p class="field-help">@L.Get("SchedulerNotice")</p>
+            <SchedulePicker Choice="Plan" Create="CreateQueue" Changed="StateHasChanged" />
         </div>
         <div hidden="@(AddTab != "proxy")"><DownloadProxyEditor @ref="_singleProxyEditor" Id="single-proxy" OnChanged="DownloadProxyChanged" /></div>
         @if (FormError != null) { <div class="form-error" role="alert">@L.TranslateSaved(FormError)</div> }
-        <div class="modal-footer"><button type="submit" class="button primary" disabled="@Busy"><Icon Name="download" />@(Busy ? L.Get("Adding") : NewScheduleEnabled ? L.Get("ScheduleDownload") : L.Get("StartDownload"))</button><button type="button" class="button ghost" @onclick="CloseModals" disabled="@Busy">@(BrowserRequest == null ? L.Get("Cancel") : L.Get("ContinueBrowser"))</button></div>
+        <div class="modal-footer"><button type="submit" class="button primary" disabled="@Busy"><Icon Name="download" />@(Busy ? L.Get("Adding") : Plan.Enabled ? L.Get("ScheduleDownload") : L.Get("StartDownload"))</button><button type="button" class="button ghost" @onclick="CloseModals" disabled="@Busy">@(BrowserRequest == null ? L.Get("Cancel") : L.Get("ContinueBrowser"))</button></div>
     </form></section></div>
 }
 @if (ShowBatch)
 {
- <div class="modal-backdrop"><section class="modal batch-modal" role="dialog" aria-modal="true"><div class="modal-heading"><h2 class="modal-title-row"><span class="inline-title-icon"><Icon Name="copy" /></span><span>@L.Get("BatchAdd")</span></h2><button class="icon-button" @onclick="() => ShowBatch = false" aria-label="@L.Get("Close")"><Icon Name="close" /></button></div><div class="settings-tabs add-tabs"><button type="button" class="@(BatchTab == "text" ? "active" : "")" @onclick='() => BatchTab = "text"'>@L.Get("PasteLinks")</button><button type="button" class="@(BatchTab == "file" ? "active" : "")" @onclick='() => BatchTab = "file"'>@L.Get("ImportTextFile")</button><button type="button" class="@(BatchTab == "discover" ? "active" : "")" @onclick='() => BatchTab = "discover"'>@L.Get("DiscoverLinks")</button></div><textarea hidden="@(BatchTab != "text")" @bind="BatchText" rows="7" dir="ltr" placeholder="https://example.com/file.zip"></textarea><button hidden="@(BatchTab != "text")" class="button secondary" @onclick="ParseBatchText">@L.Get("FindLinks")</button><div hidden="@(BatchTab != "file")"><p class="field-help">@L.Get("ImportTextFileHelp")</p><button class="button secondary" @onclick="ImportBatchTextAsync"><Icon Name="folder" />@L.Get("ImportTextFile")</button></div><div hidden="@(BatchTab != "discover")"><label>@L.Get("PageUrl")</label><input dir="ltr" @bind="BatchText" placeholder="https://example.com/downloads" /><button class="button secondary" @onclick="DiscoverBatchAsync">@L.Get("DiscoverLinks")</button></div>@if (BatchLinks.Any()) { <div class="batch-list">@foreach(var item in BatchLinks) { <label><input type="checkbox" @bind="item.Selected" /><span class="batch-url" dir="ltr" title="@item.Url">@item.Url</span><span class="batch-size" dir="ltr">@(item.SizeLoading ? "…" : Display.Bytes(item.Size))</span></label> }</div> }<details class="batch-proxy"><summary>@L.Get("Proxy")</summary><DownloadProxyEditor @ref="_batchProxyEditor" Id="batch-proxy" OnChanged="BatchProxyChanged" /></details>
+    <div class="modal-backdrop @(BrowserOnly ? "browser-only" : "")">
+        <section class="modal batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-title">
+            <div class="modal-heading">
+                <h2 id="batch-title" class="modal-title-row"><span class="inline-title-icon"><Icon Name="copy" /></span>@L.Get(BrowserOnly ? "SelectedLinks" : "BatchAdd")</h2>
+                <button class="icon-button" @onclick="CloseModals" disabled="@Busy" aria-label="@L.Get("Close")"><Icon Name="close" /></button>
+            </div>
+            <div class="settings-tabs add-tabs">
+                <button class="@(BatchTab != "schedule" && BatchTab != "proxy" ? "active" : "")" @onclick='() => BatchTab = "text"'>@L.Get("DownloadDetails")</button>
+                <button class="@(BatchTab == "schedule" ? "active" : "")" @onclick='() => BatchTab = "schedule"'>@L.Get("Scheduler")</button>
+                <button class="@(BatchTab == "proxy" ? "active" : "")" @onclick='() => BatchTab = "proxy"'>@L.Get("Proxy")</button>
+            </div>
+            <fieldset disabled="@Busy" class="settings-fields batch-body">
+                <div hidden="@(BatchTab is "schedule" or "proxy")">
+                    @if (!BrowserOnly)
+                    {
+                        <div class="settings-tabs add-tabs">
+                        <button type="button" class="@(SourceTab == "text" ? "active" : "")" @onclick='() => SourceTab = "text"'>@L.Get("PasteLinks")</button>
+                        <button type="button" class="@(SourceTab == "file" ? "active" : "")" @onclick='() => SourceTab = "file"'>@L.Get("ImportTextFile")</button>
+                        <button type="button" class="@(SourceTab == "discover" ? "active" : "")" @onclick='() => SourceTab = "discover"'>@L.Get("DiscoverLinks")</button>
+                        </div>
+                        <textarea hidden="@(SourceTab != "text")" @bind="BatchText" rows="3" dir="ltr" placeholder="https://example.com/file.zip">
+                        </textarea>
+                        <button hidden="@(SourceTab != "text")" class="button secondary" @onclick="ParseBatchText">@L.Get("FindLinks")</button>
+                        <div hidden="@(SourceTab != "file")">
+                        <p class="field-help">@L.Get("ImportTextFileHelp")</p>
+                        <button class="button secondary" @onclick="ImportBatchTextAsync">
+                        <Icon Name="folder" />@L.Get("ImportTextFile")</button>
+                        </div>
+                        <div hidden="@(SourceTab != "discover")">
+                        <label>@L.Get("PageUrl")</label>
+                        <input dir="ltr" @bind="BatchText" placeholder="https://example.com/downloads" />
+                        <button class="button secondary" @onclick="DiscoverBatchAsync">@L.Get("DiscoverLinks")</button>
+                        </div>
+                    }
+                    @if (BatchLinks.Count > 0)
+                    {
+                        var selected = BatchLinks.Count(x => x.Selected);
+                        <div class="link-summary">
+                            <strong>@L.Format("LinkCount", selected, BatchLinks.Count)</strong>
+                            <button class="button ghost" @onclick="() => SelectLinks(true)">@L.Get("SelectLinks")</button>
+                            <button class="button ghost" @onclick="() => SelectLinks(false)">@L.Get("ClearLinks")</button>
+                        </div>
+                        <div class="link-scroll">
+                            <table class="link-grid">
+                                <thead><tr>
+                                    <th><input type="checkbox" checked="@(selected == BatchLinks.Count)" aria-label="@L.Get("SelectLinks")" @onchange="e => SelectLinks(e.Value is true)" /></th>
+                                    <th>@L.Get("FileUrl")</th><th>@L.Get("LinkFormat")</th><th>@L.Get("FileSize")</th>
+                                </tr></thead>
+                                <tbody>
+                                    @foreach (var link in BatchLinks)
+                                    {
+                                        <tr @key="link" class="@(link.Selected ? "picked" : "")" @onclick="() => link.Selected = !link.Selected">
+                                            <td><input type="checkbox" aria-label="@link.Url" @bind="link.Selected" @onclick:stopPropagation /></td>
+                                            <td dir="ltr" title="@link.Url">@link.Url</td>
+                                            <td dir="ltr" title="@link.Format">@link.Format</td>
+                                            <td dir="ltr">@(link.SizeLoading ? "…" : link.Size.HasValue ? Display.Bytes(link.Size) : "—")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+                <div hidden="@(BatchTab != "proxy")"><DownloadProxyEditor @ref="_batchProxyEditor" Id="batch-proxy" OnChanged="BatchProxyChanged" />
                     <div class="batch-network">
                         <DownloadNetworkEditor Id="batch-network"
                                                Adapters="AvailableAdapters"
@@ -139,11 +199,20 @@ else if (!BrowserOnly)
                                                AllowMultiSelect="BatchMultiNetworkState.Allowed"
                                                DisabledReason="BatchMultiNetworkState.Reason"
                                                OnRefresh="RefreshAdapters" />
-                    </div><div class="schedule-panel"><label class="schedule-toggle"><input type="checkbox" @bind="BatchScheduleEnabled" /> @L.Get("EnableSchedule")</label><label>@L.Get("ScheduleDateTime")</label><input type="datetime-local" dir="ltr" value="@BatchScheduleLocal" @onchange="BatchScheduleChanged" disabled="@(!BatchScheduleEnabled)" /></div>@if(FormError != null){<div class="form-error">@L.TranslateSaved(FormError)</div>}<div class="modal-footer"><button class="button primary" @onclick="AddBatchAsync" disabled="@(Busy || !BatchLinks.Any(x => x.Selected))"><Icon Name="download" />@L.Get("AddSelected")</button><button class="button ghost" @onclick="() => ShowBatch = false">@L.Get("Cancel")</button></div></section></div>
+                    </div></div>
+                <div hidden="@(BatchTab != "schedule")"><SchedulePicker Choice="Plan" Create="CreateQueue" Changed="StateHasChanged" /></div>
+            </fieldset>
+            @if (FormError != null) { <div class="form-error">@L.TranslateSaved(FormError)</div> }
+            <div class="modal-footer">
+                <button class="button primary" @onclick="AddBatchAsync" disabled="@(Busy || !BatchLinks.Any(x => x.Selected))"><Icon Name="download" />@L.Get(Plan.Enabled ? "ScheduleSelected" : "AddSelected")</button>
+                <button class="button ghost" disabled="@Busy" @onclick="CloseModals">@L.Get("Cancel")</button>
+            </div>
+        </section>
+    </div>
 }
 @if (EditScheduleTarget is { } scheduled)
 {
-    <div class="modal-backdrop"><section class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-title"><div class="modal-heading"><h2 id="schedule-title" class="modal-title-row"><span class="inline-title-icon"><Icon Name="clock" /></span><span>@L.Get("EditSchedule")</span></h2><button type="button" class="icon-button" @onclick="() => EditScheduleTarget = null" disabled="@Busy" aria-label="@L.Get("Close")"><Icon Name="close" /></button></div><p class="remove-name" dir="auto">@scheduled.FileName</p><label for="edit-schedule-at">@L.Get("ScheduleDateTime")</label><input id="edit-schedule-at" type="datetime-local" dir="ltr" value="@EditScheduleLocal" @onchange="EditScheduleChanged" disabled="@Busy" />@if (FormError != null) { <div class="form-error" role="alert">@L.TranslateSaved(FormError)</div> }<div class="modal-footer"><button class="button primary" @onclick="SaveSchedule" disabled="@Busy"><Icon Name="check" />@L.Get("SaveSchedule")</button><button class="button ghost" @onclick="() => EditScheduleTarget = null" disabled="@Busy">@L.Get("Cancel")</button></div></section></div>
+    <div class="modal-backdrop"><section class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-title"><div class="modal-heading"><h2 id="schedule-title" class="modal-title-row"><span class="inline-title-icon"><Icon Name="clock" /></span><span>@L.Get("EditSchedule")</span></h2><button type="button" class="icon-button" @onclick="() => EditScheduleTarget = null" disabled="@Busy" aria-label="@L.Get("Close")"><Icon Name="close" /></button></div><p class="remove-name" dir="auto">@scheduled.FileName</p><SchedulePicker Choice="Plan" Required="true" Create="CreateQueue" />@if (FormError != null) { <div class="form-error" role="alert">@L.TranslateSaved(FormError)</div> }<div class="modal-footer"><button class="button primary" @onclick="SaveSchedule" disabled="@Busy"><Icon Name="check" />@L.Get("SaveSchedule")</button><button class="button ghost" @onclick="() => EditScheduleTarget = null" disabled="@Busy">@L.Get("Cancel")</button></div></section></div>
 }
 @if (ShowSettings)
 {
@@ -362,6 +431,10 @@ else if (!BrowserOnly)
             </div>
         </section>
     </div>
+}
+@if (ShowScheduler)
+{
+    <ScheduleManager Downloads="Downloads" CreateOnly="@(ShowBatch || ShowAdd || EditScheduleTarget != null)" Closed="SchedulerClosed" />
 }
 @if (Toast != null)
 {

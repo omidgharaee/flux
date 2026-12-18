@@ -120,9 +120,13 @@ function sendNativeRpc(payload, timeoutMs) {
   });
 }
 
+const SELECTION_MENU_ID = "flux-download-selection";
 const LINK_MENU_ID = "flux-download-link";
 
 chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: SELECTION_MENU_ID, title: "Download All Links with Flux", contexts: ["selection"]
+  });
   chrome.contextMenus.create({
     id: LINK_MENU_ID,
     title: "Download with Flux",
@@ -131,7 +135,38 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-chrome.contextMenus.onClicked.addListener(info => {
+async function downloadSelection(info, tab) {
+  let candidates;
+  try {
+    candidates = await chrome.tabs.sendMessage(tab.id, { action: "fluxSelectedLinks" }, { frameId: info.frameId ?? 0 });
+  } catch { /* Restricted pages may expose selected plain text only. */ }
+  if (!candidates?.length) candidates = info.selectionText?.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+  const links = new Set();
+  for (const value of candidates) {
+    try {
+      const u = new URL(value);
+      if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) continue;
+      u.hash = "";
+      if (u.href.length <= 8192) links.add(u.href);
+    } catch { /* Ignore malformed URLs. */ }
+  }
+  const source = info.frameUrl || info.pageUrl;
+  const referrer = /^https?:\/\//i.test(source || "") ? source.split("#")[0] : null;
+  // Bound each message below the bridge limit, including escaped query strings.
+  let batch = [], size = 0;
+  for (const url of links) {
+    if (batch.length === 500 || size + url.length > 64000) {
+      await sendNativeRpc({ action: "openBatch", links: batch, referrer }, 30000);
+      batch = []; size = 0;
+    }
+    batch.push(url);
+    size += url.length;
+  }
+  if (batch.length) await sendNativeRpc({ action: "openBatch", links: batch, referrer }, 30000);
+}
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === SELECTION_MENU_ID) return downloadSelection(info, tab);
   if (info.menuItemId !== LINK_MENU_ID || !/^https?:\/\//i.test(info.linkUrl || "")) return;
   const source = info.frameUrl || info.pageUrl;
   // Explicit handoffs use the existing dialog path even for links without a file extension.

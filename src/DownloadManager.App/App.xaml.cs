@@ -20,6 +20,9 @@ public partial class App : Application
         _desktop = desktop;
         _updater = updater;
         UserAppTheme = desktop.IsSystemLightTheme() ? AppTheme.Light : AppTheme.Dark;
+#if WINDOWS
+        _engine.ShutdownRequested += id => MainThread.BeginInvokeOnMainThread(() => ShowShutdownCountdown(id));
+#endif
         _engine.DownloadCompleted += download => MainThread.BeginInvokeOnMainThread(() =>
         {
             if (_exiting) return;
@@ -31,7 +34,7 @@ public partial class App : Application
     private void ShowNextBrowserDownload()
     {
         if (_exiting || _browserWindow != null || _browserInbox.TakeNext() is not { } request) return;
-        var window = new Window { Title = DownloadManager.Core.Localization.Messages.Get("BrowserDownload"), Width = 530, Height = 740 };
+        var window = new Window { Title = DownloadManager.Core.Localization.Messages.Get(request.Links == null ? "BrowserDownload" : "SelectedLinks"), Width = request.Links == null ? 530 : 820, Height = 740 };
         var view = new Microsoft.AspNetCore.Components.WebView.Maui.BlazorWebView { HostPage = "wwwroot/index.html" };
         DesktopActions.ConfigureWebView(view);
         view.RootComponents.Add(new Microsoft.AspNetCore.Components.WebView.Maui.RootComponent
@@ -57,6 +60,8 @@ public partial class App : Application
                 presenter.IsAlwaysOnTop = true;
                 presenter.IsResizable = false; presenter.IsMaximizable = false; presenter.IsMinimizable = false;
             }
+            if (appWindow.Size.Height > area.Height - 24 || appWindow.Size.Width > area.Width - 24)
+                appWindow.Resize(new global::Windows.Graphics.SizeInt32(Math.Min(area.Width - 24, appWindow.Size.Width), Math.Min(area.Height - 24, appWindow.Size.Height)));
             var size = appWindow.Size;
             var x = area.X + area.Width - size.Width - 12;
             var targetY = Math.Max(area.Y, area.Y + area.Height - size.Height - 12);
@@ -148,6 +153,7 @@ public partial class App : Application
                     exiting = true;
                     _exiting = true;
                     _completedDownloads.Clear();
+                    if (_shutdownWindow is { } countdown) CloseWindow(countdown);
                     if (_completionWindow is { } completion) CloseWindow(completion);
                     if (_browserWindow is { } browser) CloseWindow(browser);
                     await _browserInbox.DisposeAsync();

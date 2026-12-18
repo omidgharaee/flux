@@ -4,6 +4,35 @@
   }
   window.__fluxDmContentLoaded = true;
 
+  // Read the actual anchors from the frame where the user made the selection.
+  chrome.runtime.onMessage?.addListener((message, sender, reply) => {
+    if (message?.action !== "fluxSelectedLinks") return;
+    const selection = window.getSelection();
+    const links = new Set();
+    if (selection && !selection.isCollapsed) {
+      for (let i = 0; i < selection.rangeCount; i++) {
+        const range = selection.getRangeAt(i);
+        const root = range.commonAncestorContainer;
+        const element = root.nodeType === 1 ? root : root.parentElement;
+        const parent = element?.closest("a[href]");
+        if (parent) links.add(parent.href);
+        for (const a of element?.querySelectorAll("a[href]") || []) {
+          if (range.intersectsNode(a)) links.add(a.href);
+        }
+        // A visible URL used as an anchor label can differ from its destination.
+        const copy = range.cloneContents();
+        for (const a of copy.querySelectorAll("a")) a.remove();
+        if (!parent) {
+          const nodes = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+          while (nodes.nextNode()) {
+            for (const url of nodes.currentNode.data.match(/https?:\/\/[^\s"'<>]+/gi) || []) links.add(url);
+          }
+        }
+      }
+    }
+    reply([...links]);
+  });
+
   const VIDEO_EXTENSIONS = new Set([
     "mp4", "m4v", "mkv", "webm", "mov", "avi", "flv", "f4v",
     "wmv", "asf", "3gp", "3g2", "ogv", "ogg", "mpg", "mpeg",

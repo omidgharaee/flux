@@ -1,0 +1,41 @@
+@using L = DownloadManager.Core.Localization.Messages
+@inject DownloadEngine Engine
+<div class="plan-picker">
+    @if (!Required)
+    {
+        <label class="plan-check"><input type="checkbox" @bind="Choice.Enabled" @bind:after="() => Changed.InvokeAsync()" />@L.Get("EnableSchedule")</label>
+    }
+    @if (Choice.Enabled)
+    {
+        <div class="plan-switch">
+            <button type="button" aria-pressed="@(!Choice.Named ? "true" : "false")" @onclick="() => Choice.Named = false">@L.Get("PlanOnce")</button>
+            <button type="button" aria-pressed="@(Choice.Named ? "true" : "false")" @onclick="() => Choice.Named = true">@L.Get("PlanQueue")</button>
+        </div>
+        @if (Choice.Named)
+        {
+            <div class="plan-choose">
+                <select @bind="Choice.QueueId" aria-label="@L.Get("ChooseQueue")">
+                    <option value="">@L.Get("ChooseQueue")</option>
+                    @foreach (var q in Engine.Schedules)
+                    {
+                        var next = q.Next(DateTimeOffset.Now);
+                        <option value="@q.Id" disabled="@(!q.Enabled || next == null)">@q.Name · @(!q.Enabled ? L.Get("PlanStopped") : next?.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture) ?? L.Get("PlanExpired"))</option>
+                    }
+                </select>
+                <button type="button" class="button secondary" @onclick="Create"><Icon Name="plus" />@L.Get("NewQueue")</button>
+            </div>
+            @if (Engine.Schedules.FirstOrDefault(q => q.Id == Choice.QueueId)?.Shutdown == true)
+            {
+                <p class="field-help">@L.Get("PlanShutdown")</p>
+            }
+        }
+        else { <ScheduleClock Value="Choice" /> }
+    }
+    <p class="field-help">@L.Get("SchedulerNotice")</p>
+</div>
+@code {
+    [Parameter, EditorRequired] public ScheduleChoice Choice { get; set; } = default!;
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback Create { get; set; }
+}

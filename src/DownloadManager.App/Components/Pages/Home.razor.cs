@@ -37,7 +37,7 @@ public partial class Home
     private bool _chartSettled = true;
     private IReadOnlyList<DownloadSnapshot> VisibleDownloads = [];
     private int TotalPages => PageSize == 0 ? 1 : Math.Max(1, (int)Math.Ceiling((double)PageTotal / PageSize));
-    private bool Ready, ShowAdd, ShowSettings, ShowBatch, Busy, Minimal, NewScheduleEnabled, SettingsScheduledSequential = true, BatchScheduleEnabled;
+    private bool Ready, ShowAdd, ShowSettings, ShowBatch, Busy, Minimal, SettingsScheduledSequential = true, ShowScheduler;
     private bool SettingsAutoCheckUpdates = true, SettingsAutoDownloadUpdates;
     private string SettingsAutoUpdateCheckTime = AppUpdater.DefaultCheckTime;
     private AppUpdateInfo? UpdateModalInfo;
@@ -48,8 +48,16 @@ public partial class Home
     private string? NewReferrer;
     private string? _mediaLookupError;
     private string NewMediaChoice = "best";
-    private string NewScheduleLocal = "", AddTab = "details", EditScheduleLocal = "";
-    private string BatchText = "", BatchScheduleLocal = "", BatchTab = "text";
+    private string AddTab = "details";
+    private ScheduleChoice Plan = new();
+    private void CreateQueue() => ShowScheduler = true;
+    private void SchedulerClosed(Guid? id)
+    {
+        ShowScheduler = false;
+        if (id != null) { Plan.Enabled = Plan.Named = true; Plan.QueueId = id; }
+        Refresh();
+    }
+    private string BatchText = "", SourceTab = "text", BatchTab = "text";
     private List<BatchLink> BatchLinks = [];
     private DownloadProxyEditor? _singleProxyEditor, _batchProxyEditor;
     private IReadOnlyList<NetworkAdapterInfo> AvailableAdapters = [];
@@ -134,7 +142,14 @@ public partial class Home
                     UpdateModalInfo = pendingUpdate;
             }
             Ready = true;
-            if (BrowserOnly && IncomingRequest is { } incoming)
+            if (BrowserOnly && IncomingRequest is { Links: { Length: > 0 } links } batch)
+            {
+                OpenBatch();
+                BrowserRequest = batch;
+                BatchLinks = links.Select(url => new BatchLink(url, true)).ToList();
+                _ = LoadBatchSizesAsync(BatchLinks);
+            }
+            else if (BrowserOnly && IncomingRequest is { } incoming)
             {
                 OpenAdd(); BrowserRequest = incoming; NewUrl = incoming.Url; NewFileName = incoming.FileName ?? ""; NewReferrer = incoming.Referrer;
                 _nameEdited = !string.IsNullOrWhiteSpace(NewFileName);
@@ -266,7 +281,7 @@ public partial class Home
 
     private void OpenAdd()
     {
-        NewUrl = ""; NewFileName = ""; NewFileSize = null; FileSizeLoading = false; FormError = null; NewScheduleEnabled = false; NewScheduleLocal = ""; AddTab = "details";
+        NewUrl = ""; NewFileName = ""; NewFileSize = null; FileSizeLoading = false; FormError = null; Plan = new(); AddTab = "details";
         _nameLookup?.Cancel(); _nameEdited = false;
         _singleProxyEditor = null;
         NewMediaDetails = null; NewMediaChoice = "best"; NewReferrer = null;
@@ -305,6 +320,7 @@ public partial class Home
     {
         if (Busy) return;
         _nameLookup?.Cancel();
+        _batchLookup?.Cancel();
         BrowserRequest?.Complete(false);
         BrowserRequest = null;
         ShowAdd = ShowSettings = ShowBatch = false; EditScheduleTarget = null;
@@ -329,9 +345,6 @@ public partial class Home
         NewFileName = args.Value?.ToString() ?? "";
         _nameEdited = true;
     }
-    private void ScheduleChanged(Microsoft.AspNetCore.Components.ChangeEventArgs args) => NewScheduleLocal = args.Value?.ToString() ?? "";
-    private void EditScheduleChanged(Microsoft.AspNetCore.Components.ChangeEventArgs args) => EditScheduleLocal = args.Value?.ToString() ?? "";
-    private void BatchScheduleChanged(Microsoft.AspNetCore.Components.ChangeEventArgs args) => BatchScheduleLocal = args.Value?.ToString() ?? "";
     private async Task SuggestNameAsync(string url)
     {
         _nameLookup?.Cancel();
@@ -398,7 +411,7 @@ public partial class Home
         {
             if (BrowserRequest?.IsExpired == true) throw new InvalidOperationException(L.Get("BrowserTimeout"));
             NormalizeSingleNetworkSelection();
-            DateTimeOffset? schedule = NewScheduleEnabled ? ParseSchedule(NewScheduleLocal) : null;
+            DateTimeOffset? schedule = Plan.Resolve(Engine);
             var targetUrl = NewUrl.Trim();
             var effectiveChoice = (YouTubeMedia.IsYouTube(targetUrl) || NewMediaChoice == "mp3" ||
                 NewMediaChoice.StartsWith("hls:", StringComparison.Ordinal) ||
@@ -411,7 +424,7 @@ public partial class Home
                 : null;
             var pairedAudio = effectiveChoice?.StartsWith("mux:", StringComparison.Ordinal) == true
                 ? NewMediaDetails?.Choices.FirstOrDefault(c => c.Id == "mp3")?.Url : null;
-            var id = await Engine.AddAsync(new(targetUrl, NewFileName, Engine.Settings.ConnectionsPerDownload, NewDirectory, schedule, _singleProxyEditor?.GetProxy(), effectiveChoice, NewNetworkInterfaces, Referrer: NewReferrer, AudioUrl: pairedAudio));
+            var id = await Engine.AddAsync(new(targetUrl, NewFileName, Engine.Settings.ConnectionsPerDownload, NewDirectory, schedule, _singleProxyEditor?.GetProxy(), effectiveChoice, NewNetworkInterfaces, Referrer: NewReferrer, AudioUrl: pairedAudio, ScheduleId: Plan.Assignment));
             if (BrowserRequest != null && !BrowserRequest.Complete(true))
             {
                 await Engine.RemoveAsync(id);
@@ -526,31 +539,19 @@ public partial class Home
         NormalizeBatchNetworkSelection();
         if (BatchLinks.Count > 0) _ = LoadBatchSizesAsync(BatchLinks);
     }
-    private static DateTimeOffset ParseSchedule(string value)
-    {
-        // WinUI's date-time input can return either the HTML ISO value or a localized display value.
-        // Accept both; the value is always interpreted as the user's local wall-clock time.
-        if (!DateTime.TryParseExact(value, "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None, out var local) &&
-            !DateTime.TryParse(value, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out local) &&
-            !DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out local))
-            throw new ArgumentException(L.Get("ScheduleDateRequired"));
-        if (TimeZoneInfo.Local.IsInvalidTime(local) || TimeZoneInfo.Local.IsAmbiguousTime(local))
-            throw new ArgumentException(L.Get("ScheduleDateInvalid"));
-        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local)).ToUniversalTime();
-    }
     private void OpenScheduleEditor(DownloadSnapshot job)
     {
         if (job.Status is not (DownloadStatus.Scheduled or DownloadStatus.ScheduleCancelled)) return;
         EditScheduleTarget = job;
-        EditScheduleLocal = job.ScheduledAt?.ToLocalTime().ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        Plan = new() { Enabled = true, Named = job.ScheduleId != null, QueueId = job.ScheduleId,
+            Local = job.ScheduledAt?.LocalDateTime ?? DateTime.Now.AddHours(1) };
         FormError = null;
     }
     private async Task SaveSchedule()
     {
         if (Busy || EditScheduleTarget is null) return;
         Busy = true; FormError = null;
-        try { await Engine.UpdateScheduleAsync(EditScheduleTarget.Id, ParseSchedule(EditScheduleLocal)); EditScheduleTarget = null; Refresh(); await RefreshPageAsync(); }
+        try { await Engine.UpdateScheduleAsync(EditScheduleTarget.Id, Plan.Resolve(Engine)!.Value, Plan.Assignment); EditScheduleTarget = null; Refresh(); await RefreshPageAsync(); }
         catch (Exception ex) { FormError = ex.Message; }
         finally { Busy = false; }
     }
@@ -644,7 +645,7 @@ public partial class Home
     [JSInvokable]
     public async Task PasteDownloadShortcutAsync(string? clipboardText = null)
     {
-        if (!Ready || Busy || ShowAdd || ShowSettings || ShowBatch || ShowClearHistory || RemoveTarget != null || EditScheduleTarget != null) return;
+        if (!Ready || Busy || ShowScheduler || ShowAdd || ShowSettings || ShowBatch || ShowClearHistory || RemoveTarget != null || EditScheduleTarget != null) return;
         try
         {
             var url = (clipboardText ?? await Desktop.ReadClipboardAsync())?.Trim();
@@ -676,7 +677,7 @@ public partial class Home
         _batchProxyEditor = null;
         BatchNetworkInterfaces = [];
         RefreshAdapters();
-        BatchText = ""; BatchLinks = []; BatchScheduleEnabled = false; BatchScheduleLocal = ""; BatchTab = "text"; FormError = null; ShowBatch = true;
+        BatchText = ""; BatchLinks = []; Plan = new(); SourceTab = BatchTab = "text"; FormError = null; ShowBatch = true;
     }
     private void ParseBatchText()
     {
@@ -707,7 +708,27 @@ public partial class Home
     private async Task AddBatchAsync()
     {
         if (Busy) return; Busy = true; FormError = null;
-        try { NormalizeBatchNetworkSelection(); DateTimeOffset? due = BatchScheduleEnabled ? ParseSchedule(BatchScheduleLocal) : null; var proxy = _batchProxyEditor?.GetProxy(); proxy?.Validate(); foreach (var item in BatchLinks.Where(x => x.Selected)) await Engine.AddAsync(new(item.Url, ScheduledAt: due, Proxy: proxy, NetworkInterfaces: BatchNetworkInterfaces)); ShowBatch = false; Refresh(); await RefreshPageAsync(); }
+        try
+        {
+            NormalizeBatchNetworkSelection();
+            var due = Plan.Resolve(Engine);
+            var proxy = _batchProxyEditor?.GetProxy();
+            proxy?.Validate();
+            var links = BatchLinks.Where(x => x.Selected).ToArray();
+            foreach (var item in links)
+            {
+                await Engine.AddAsync(new(item.Url, ScheduledAt: due, Proxy: proxy, NetworkInterfaces: BatchNetworkInterfaces,
+                    ScheduleId: Plan.Assignment, Referrer: BrowserRequest?.Referrer));
+                item.Selected = false;
+            }
+            _batchLookup?.Cancel();
+            BrowserRequest?.Complete(true);
+            BrowserRequest = null;
+            ShowBatch = false;
+            if (BrowserOnly) { CloseBrowserWindow?.Invoke(); return; }
+            Refresh();
+            await RefreshPageAsync();
+        }
         catch (Exception ex) { FormError = ex.Message; }
         finally { Busy = false; }
     }
@@ -729,8 +750,14 @@ public partial class Home
                 {
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lookup.Token);
                     timeout.CancelAfter(TimeSpan.FromSeconds(12));
-                    var size = await Engine.GetRemoteSizeAsync(item.Url, timeout.Token, proxy);
-                    if (!lookup.IsCancellationRequested) item.Size = size;
+                    if (YouTubeMedia.IsYouTube(item.Url)) return;
+                    var info = await Engine.GetRemoteInfoAsync(item.Url, proxy, BatchNetworkInterfaces.FirstOrDefault(),
+                        timeout.Token, BrowserRequest?.Referrer);
+                    if (!lookup.IsCancellationRequested)
+                    {
+                        item.Size = info.Size;
+                        if (info.Format != null) item.Format = info.Format;
+                    }
                 }
                 finally { limit.Release(); }
             }
@@ -742,7 +769,20 @@ public partial class Home
         }));
         if (_batchLookup == lookup) _batchLookup = null;
     }
-    private sealed class BatchLink(string url, bool selected) { public string Url { get; } = url; public bool Selected { get; set; } = selected; public long? Size { get; set; } public bool SizeLoading { get; set; } = true; }
+    private sealed class BatchLink(string url, bool selected)
+    {
+        public string Url { get; } = url;
+        public bool Selected { get; set; } = selected;
+        public long? Size { get; set; }
+        public bool SizeLoading { get; set; } = true;
+        public string Format { get; set; } = Path.GetExtension(new Uri(url).AbsolutePath).TrimStart('.') is { Length: > 0 and <= 12 } ext
+            ? ext.ToUpperInvariant() : "—";
+    }
+
+    private void SelectLinks(bool selected)
+    {
+        foreach (var link in BatchLinks) link.Selected = selected;
+    }
     private void OpenBrowserExtension()
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "BrowserExtension");

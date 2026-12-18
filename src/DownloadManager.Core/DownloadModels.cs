@@ -49,7 +49,7 @@ public sealed record DownloadSettings
 public sealed record DownloadRequest(string Url, string? FileName = null, int? Connections = null, string? DownloadDirectory = null,
     DateTimeOffset? ScheduledAt = null, ProxySettings? Proxy = null, string? MediaChoice = null,
     IReadOnlyList<string>? NetworkInterfaces = null, string? TemporaryDirectory = null, string? Referrer = null,
-    bool IsAppUpdate = false, string? AppUpdateVersion = null, string? UpdateSha256 = null, string? AudioUrl = null);
+    bool IsAppUpdate = false, string? AppUpdateVersion = null, string? UpdateSha256 = null, string? AudioUrl = null, Guid? ScheduleId = null);
 public sealed record SegmentSnapshot(long Start, long? End, long DownloadedBytes)
 {
     public double Progress => End is { } end ? Math.Clamp(100d * DownloadedBytes / (end - Start + 1), 0, 100) : 0;
@@ -62,7 +62,7 @@ public sealed record DownloadSnapshot(
     DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, string? Error, string? Notice,
     DateTimeOffset? ScheduledAt = null, string? MediaChoice = null,
     IReadOnlyList<string>? NetworkInterfaces = null, string? Referrer = null,
-    bool IsAppUpdate = false, string? AppUpdateVersion = null, string? UpdateSha256 = null)
+    bool IsAppUpdate = false, string? AppUpdateVersion = null, string? UpdateSha256 = null, Guid? ScheduleId = null, string? ScheduleName = null)
 {
     public double Progress => TotalBytes is > 0 ? Math.Clamp(100d * DownloadedBytes / TotalBytes.Value, 0, 100) : Status == DownloadStatus.Completed ? 100 : 0;
     public TimeSpan? Remaining => BytesPerSecond > 0 && TotalBytes is { } total
@@ -128,6 +128,7 @@ internal sealed class DownloadData
     public string? Notice { get; set; }
     public DateTimeOffset? ScheduledAt { get; set; }
     public Guid? ScheduleToken { get; set; }
+    public Guid? ScheduleId { get; set; }
     public bool IsScheduled { get; set; }
     public ProxySettings? Proxy { get; set; }
     public string? MediaChoice { get; set; }
@@ -149,7 +150,7 @@ internal sealed class DownloadData
         Status = Status, TotalBytes = TotalBytes, SupportsRanges = SupportsRanges, ETag = ETag,
         LastModified = LastModified, Connections = Connections, Segments = Segments.Select(s => s.Copy()).ToList(),
         CreatedAt = CreatedAt, CompletedAt = CompletedAt, Error = Error, Notice = Notice,
-        ScheduledAt = ScheduledAt, ScheduleToken = ScheduleToken, IsScheduled = IsScheduled, Proxy = Proxy, MediaChoice = MediaChoice,
+        ScheduledAt = ScheduledAt, ScheduleToken = ScheduleToken, IsScheduled = IsScheduled, ScheduleId = ScheduleId, Proxy = Proxy, MediaChoice = MediaChoice,
         Referrer = Referrer, IsAppUpdate = IsAppUpdate, AppUpdateVersion = AppUpdateVersion, UpdateSha256 = UpdateSha256, AudioUrl = AudioUrl, NetworkInterfaces = [.. NetworkInterfaces]
     };
 }

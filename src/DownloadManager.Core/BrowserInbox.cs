@@ -7,6 +7,7 @@ namespace DownloadManager.Core;
 
 public sealed class BrowserDownload
 {
+    public string[]? Links { get; init; }
     public string? Action { get; init; }
     public bool Activate { get; init; }
     public string Url { get; init; } = "";
@@ -104,7 +105,13 @@ public sealed class BrowserInbox : IAsyncDisposable
                     await writer.WriteLineAsync("{\"accepted\":false}");
                     return;
                 }
-                if (!isMediaOpen && _allowDownload != null && !await _allowDownload(request.Url, request.FileName))
+                var isBatch = request.Action == "openBatch";
+                if (isBatch && (request.Links is not { Length: > 0 and <= 500 } || request.Links.Any(u => !IsValidHttpUrl(u, 8192))))
+                {
+                    await writer.WriteLineAsync("{\"accepted\":false}");
+                    return;
+                }
+                if (!isBatch && !isMediaOpen && _allowDownload != null && !await _allowDownload(request.Url, request.FileName))
                 {
                     await writer.WriteLineAsync("{\"accepted\":false}");
                     return;
@@ -119,6 +126,7 @@ public sealed class BrowserInbox : IAsyncDisposable
                 pending = new BrowserDownload
                 {
                     Action = request.Action,
+                    Links = isBatch ? request.Links!.Distinct(StringComparer.Ordinal).ToArray() : null,
                     Url = request.Url.Trim(),
                     FileName = string.IsNullOrWhiteSpace(request.FileName) ? null : DownloadEngine.CleanFileName(request.FileName),
                     Referrer = safeReferrer,
@@ -127,6 +135,13 @@ public sealed class BrowserInbox : IAsyncDisposable
                 };
                 _requests.Enqueue(pending);
                 RequestReceived?.Invoke();
+                if (isBatch)
+                {
+                    // Selection requests do not suspend a browser transfer. Acknowledge delivery immediately.
+                    await writer.WriteLineAsync("{\"accepted\":true}");
+                    await pending.Decision.Task.WaitAsync(_stop.Token);
+                    return;
+                }
                 try { await pending.Decision.Task.WaitAsync(TimeSpan.FromSeconds(90), _stop.Token); }
                 catch (TimeoutException) { pending.Complete(false); }
                 await writer.WriteLineAsync(pending.Decision.Task.Result ? "{\"accepted\":true}" : "{\"accepted\":false}");

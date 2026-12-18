@@ -27,10 +27,14 @@ function createExtensionHarness() {
       onHeadersReceived: { addListener: f => { listeners.headersReceived = f; } }
     },
     tabs: {
+      sendMessage: async (tabId, message, options) => {
+        calls.push(["selection", tabId, message.action, options.frameId]);
+        return listeners.selection;
+      },
       onRemoved: { addListener: f => { listeners.tabRemoved = f; } }
     },
     contextMenus: {
-      create: options => { listeners.menu = options; },
+      create: options => { listeners[options.contexts.includes("selection") ? "selectionMenu" : "menu"] = options; },
       onClicked: { addListener: f => { listeners.menuClick = f; } }
     },
     runtime: {
@@ -107,6 +111,16 @@ async function exercise(item, outcome) {
   assert.equal(payload.action, "openMedia");
   assert.ok(!menu.calls.some(c => ["pause", "cancel", "resume"].includes(c[0])));
   console.log("PASS Download with Flux link context menu");
+  assert.equal(menu.listeners.selectionMenu.title, "Download All Links with Flux");
+  menu.listeners.selection = ["https://a.test/X.zip#one", "https://a.test/X.zip", "file:///test", "https://user:pass@host/", "https://a.test/get?x=1&y=2"];
+  menu.setNativeResponse(({ emitMessage }) => emitMessage({ accepted: true }));
+  await menu.listeners.menuClick({menuItemId: menu.listeners.selectionMenu.id, frameId: 3, frameUrl:"https://site.test/path#id"}, {id:12});
+  assert.deepEqual(menu.calls.find(c => c[0] === "selection"), ["selection",12,"fluxSelectedLinks",3]);
+  const batch = menu.calls.filter(c => c[0] === "message").at(-1)[1];
+  assert.equal(batch.action,"openBatch");
+  assert.equal(batch.referrer,"https://site.test/path");
+  assert.deepEqual([...batch.links], ["https://a.test/X.zip", "https://a.test/get?x=1&y=2"]);
+  console.log("PASS selected links route by frame, filter and deduplicate");
 
   const item = { id: 42, url: "https://example.com/file.zip", filename: "file.zip" };
   let result = await exercise(item, "accept");
@@ -437,6 +451,8 @@ async function exerciseContentScript() {
       }
     };
 
+    let requestSelection;
+    chromeMock.runtime.onMessage = { addListener: callback => { requestSelection = callback; } };
     const scriptEls = (jsonScripts || []).map(textContent => makeEl("script", { textContent }));
     const documentMock = {
       documentElement: docEl,
@@ -467,7 +483,7 @@ async function exerciseContentScript() {
       window: windowMock,
       document: documentMock,
       location: windowMock.location,
-      chrome: chromeMock,
+      chrome: chromeMock, NodeFilter: {SHOW_TEXT:4},
       fetch: fetchMock,
       URL,
       Set,
@@ -479,6 +495,17 @@ async function exerciseContentScript() {
       performance: { getEntriesByType: () => (perfUrls || []).map(name => ({ name, initiatorType: "xmlhttprequest" })) }
     });
 
+    const anchors = ["before","first","second","after"].map(name => ({href:"https://site.test/" + name}));
+    const range = {
+      commonAncestorContainer: { nodeType: 1, closest: () => null, querySelectorAll: () => anchors },
+      intersectsNode: a => a === anchors[1] || a === anchors[2],
+      cloneContents: () => ({querySelectorAll: () => []})
+    };
+    documentMock.createTreeWalker = () => ({nextNode: () => false});
+    windowMock.getSelection = () => ({rangeCount: 1, getRangeAt: () => range});
+    let selected;
+    requestSelection({action:"fluxSelectedLinks"}, null, urls => { selected = urls; });
+    assert.deepEqual([...selected], [anchors[1].href, anchors[2].href]);
     const overlay = docEl.children.find(c => c.id === "flux-dm-video-overlay");
     assert.ok(overlay, "Overlay host not mounted");
     const pills = overlay.shadowRoot.querySelectorAll(".flux-pill");

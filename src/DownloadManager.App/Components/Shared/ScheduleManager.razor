@@ -1,0 +1,128 @@
+@using L = DownloadManager.Core.Localization.Messages
+@inject DownloadEngine Engine
+<div class="modal-backdrop plan-overlay" @onkeydown="KeyDown">
+    <section class="modal plan-manager" role="dialog" aria-modal="true" aria-labelledby="plan-heading">
+        <div class="modal-heading">
+            <h2 id="plan-heading" class="modal-title-row"><span class="inline-title-icon"><Icon Name="clock" /></span>@L.Get(editing ? original == null ? "NewQueue" : "EditSchedule" : "Scheduler")</h2>
+            <button type="button" class="icon-button" disabled="@busy" aria-label="@L.Get("Close")" @onclick="Back"><Icon Name="close" /></button>
+        </div>
+        @if (editing)
+        {
+            <label for="queue-name">@L.Get("QueueName")</label>
+            <input id="queue-name" autofocus maxlength="64" dir="auto" @bind="name" @bind:event="oninput" />
+            <div class="plan-switch">
+                <button type="button" aria-pressed="@(!weekly ? "true" : "false")" @onclick="() => weekly = false">@L.Get("PlanOnce")</button>
+                <button type="button" aria-pressed="@(weekly ? "true" : "false")" @onclick="() => weekly = true">@L.Get("PlanWeekly")</button>
+            </div>
+            <ScheduleClock Value="clock" ShowDate="@(!weekly)" />
+            @if (weekly)
+            {
+                <div class="plan-days">
+                    @foreach (var i in Enumerable.Range(0,7))
+                    {
+                        var day = (i + (L.Culture.Name == "fa" ? 6 : 0)) % 7;
+                        <label><input type="checkbox" checked="@((days & 1 << day) != 0)" @onchange="() => days ^= 1 << day" />
+                            @L.Culture.DateTimeFormat.GetDayName((DayOfWeek)day)</label>
+                    }
+                </div>
+                <p class="field-help">@L.Get("WeeklyHelp")</p>
+            }
+            @if (original != null)
+            {
+                <label class="plan-check"><input type="checkbox" @bind="enabled" />@L.Get("QueueEnabled")</label>
+            }
+            <label class="plan-check"><input type="checkbox" @bind="shutdown" />@L.Get("PlanShutdown")</label>
+            @if (shutdown) { <p class="field-help">@L.Get("ShutdownHelp")</p> }
+            <p class="field-help">@L.Get("SchedulerNotice")</p>
+            <div class="modal-footer">
+                <button class="button primary" disabled="@busy" @onclick="Save"><Icon Name="check" />@L.Get("SaveSchedule")</button>
+                <button class="button ghost" disabled="@busy" @onclick="Back">@L.Get("Cancel")</button>
+            </div>
+        }
+        else
+        {
+            <div class="plan-intro">
+                <p class="field-help">@L.Get("SchedulerNotice")</p>
+                <button class="button primary" disabled="@busy" @onclick="() => Edit(null)"><Icon Name="plus" />@L.Get("NewQueue")</button>
+            </div>
+            @if (Engine.Schedules.Count == 0) { <p class="plan-empty">@L.Get("EmptyQueues")</p> }
+            @foreach (var q in Engine.Schedules.OrderBy(x => x.Name))
+            {
+                var jobs = Downloads.Where(d => d.ScheduleId == q.Id && d.Status != DownloadStatus.Completed).ToArray();
+                <article class="plan-card" @key="q.Id">
+                    <header><strong dir="auto">@q.Name</strong><span>@L.Get(!q.Enabled ? "PlanStopped" : jobs.Any(d => d.IsActive || d.Status == DownloadStatus.Queued || d.Status == DownloadStatus.Scheduled && d.ScheduledAt <= DateTimeOffset.Now) ? "PlanRunning" : q.Next(DateTimeOffset.Now) == null ? "PlanExpired" : "PlanReady")</span></header>
+                    <p>@Describe(q) · <bdi dir="ltr">@q.Time.ToString("hh:mm tt", CultureInfo.InvariantCulture)</bdi></p>
+                    @if (q.Shutdown) { <p>@L.Get("PlanShutdown")</p> }
+                    <details><summary>@L.Format("QueueFiles", jobs.Length)</summary>
+                        @foreach (var job in jobs) { <div class="plan-file"><bdi>@job.FileName</bdi><span>@Display.Status(job.Status)</span></div> }
+                    </details>
+                    @if (deleting == q.Id)
+                    {
+                        <p>@L.Get("DeleteQueueHelp")</p>
+                        <button class="button secondary" disabled="@busy" @onclick="() => Run(() => Engine.DeleteScheduleAsync(q.Id))">@L.Get("Remove")</button>
+                        <button class="button ghost" @onclick="() => deleting = null">@L.Get("Cancel")</button>
+                    }
+                    else
+                    {
+                        <footer>
+                            <button class="button secondary" disabled="@(busy || q.Enabled && jobs.Length == 0)" @onclick="() => Run(() => Engine.StartScheduleAsync(q.Id))"><Icon Name="play" />@L.Get("StartNow")</button>
+                            <button class="button ghost" disabled="@(busy || !q.Enabled)" @onclick="() => Run(() => Engine.StopScheduleAsync(q.Id))"><Icon Name="pause" />@L.Get("PlanStop")</button>
+                            <button class="button ghost" disabled="@busy" @onclick="() => Edit(q)">@L.Get("EditSchedule")</button>
+                            <button class="button ghost" disabled="@busy" @onclick="() => deleting = q.Id">@L.Get("Remove")</button>
+                        </footer>
+                    }
+                </article>
+            }
+        }
+        @if (error != null) { <div class="form-error" role="alert">@error</div> }
+    </section>
+</div>
+
+@code {
+    [Parameter] public bool CreateOnly { get; set; }
+    [Parameter] public IReadOnlyList<DownloadSnapshot> Downloads { get; set; } = [];
+    [Parameter] public EventCallback<Guid?> Closed { get; set; }
+    private bool editing, weekly, shutdown, busy, enabled;
+    private int days;
+    private string name = "";
+    private string? error;
+    private Guid? deleting;
+    private DownloadSchedule? original;
+    private ScheduleChoice clock = new();
+    protected override void OnInitialized() { if (CreateOnly) Edit(null); }
+    private static string Describe(DownloadSchedule q) => q.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        ?? string.Join(" · ", Enumerable.Range(0,7).Where(i => (q.Days & 1 << i) != 0)
+            .Select(i => L.Culture.DateTimeFormat.GetDayName((DayOfWeek)i)));
+    private void Edit(DownloadSchedule? q)
+    {
+        editing = true; original = q; deleting = null; error = null;
+        enabled = q?.Enabled ?? true;
+        name = q?.Name ?? ""; weekly = q != null && q.Date == null;
+        days = q?.Days ?? 127; shutdown = q?.Shutdown ?? false;
+        clock = new();
+        if (q != null) clock.Local = (q.Date ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(q.Time);
+    }
+    private async Task Back()
+    {
+        if (busy) return;
+        if (!editing || CreateOnly) await Closed.InvokeAsync(null);
+        editing = false; error = null;
+    }
+    private async Task KeyDown(KeyboardEventArgs e) { if (e.Key == "Escape") await Back(); }
+    private Task Save() => Run(async () =>
+    {
+        var q = new DownloadSchedule(original?.Id ?? Guid.NewGuid(), name,
+            new TimeOnly(clock.Local.Hour, clock.Local.Minute), weekly ? null : DateOnly.FromDateTime(clock.Local), days, shutdown, enabled);
+        await Engine.SaveScheduleAsync(q);
+        editing = false;
+        if (CreateOnly) await Closed.InvokeAsync(q.Id);
+    });
+    private async Task Run(Func<Task> operation)
+    {
+        if (busy) return;
+        busy = true; error = null;
+        try { await operation(); deleting = null; }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

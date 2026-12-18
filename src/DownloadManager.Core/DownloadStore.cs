@@ -84,13 +84,19 @@ internal sealed class DownloadStore(string directory)
             Id = j.Id, Url = j.Url, FileName = j.FileName, Directory = j.Directory, TempDirectory = j.TempDirectory, CustomFileName = j.CustomFileName,
             Status = j.Status, TotalBytes = j.TotalBytes, SupportsRanges = j.SupportsRanges, ETag = j.ETag,
             LastModified = j.LastModified, Connections = j.Connections, CreatedAt = j.CreatedAt,
-            CompletedAt = j.CompletedAt, Error = j.Error, Notice = j.Notice, ScheduledAt = j.ScheduledAt, ScheduleToken = j.ScheduleToken, IsScheduled = j.IsScheduled,
+            CompletedAt = j.CompletedAt, Error = j.Error, Notice = j.Notice, ScheduledAt = j.ScheduledAt, ScheduleToken = j.ScheduleToken, IsScheduled = j.IsScheduled, ScheduleId = j.ScheduleId,
             MediaChoice = j.MediaChoice, Referrer = j.Referrer, IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion, UpdateSha256 = j.UpdateSha256, AudioUrl = j.AudioUrl,
             NetworkInterfaces = DeserializeInterfaces(j.NetworkInterfaces),
             Proxy = j.CustomProxyMode == null ? null : new ProxySettings { Mode = j.CustomProxyMode.Value, Protocol = j.CustomProxyProtocol ?? ProxyProtocol.Http, Host = j.CustomProxyHost ?? "", Port = j.CustomProxyPort ?? 8080, Username = j.CustomProxyUsername ?? "" },
             Segments = j.Segments.OrderBy(s => s.Start).Select(s => new SegmentData
                 { Start = s.Start, End = s.End, DownloadedBytes = s.DownloadedBytes }).ToList()
         }).ToList());
+    }
+
+    public async Task<List<DownloadSchedule>> LoadSchedulesAsync()
+    {
+        await using var db = Open();
+        return await db.Schedules.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
     }
 
     public async Task SaveAsync(DownloadSettings settings, List<DownloadData> jobs)
@@ -106,7 +112,7 @@ internal sealed class DownloadStore(string directory)
         await transaction.CommitAsync();
     }
 
-    public async Task SaveDeltaAsync(DownloadSettings? settings, IReadOnlyList<DownloadData> updatedJobs, IReadOnlyList<Guid> removedJobIds)
+    public async Task SaveDeltaAsync(DownloadSettings? settings, IReadOnlyList<DownloadData> updatedJobs, IReadOnlyList<Guid> removedJobIds, IReadOnlyList<DownloadSchedule>? schedules = null)
     {
         await using var db = Open();
         await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous=NORMAL;");
@@ -115,6 +121,11 @@ internal sealed class DownloadStore(string directory)
         {
             await db.Settings.ExecuteDeleteAsync();
             db.Settings.Add(ToStoredSettings(settings));
+        }
+        if (schedules != null)
+        {
+            await db.Schedules.ExecuteDeleteAsync();
+            db.Schedules.AddRange(schedules);
         }
         var deleteIds = removedJobIds.Concat(updatedJobs.Select(j => j.Id)).Distinct().ToArray();
         if (deleteIds.Length > 0)
@@ -141,7 +152,7 @@ internal sealed class DownloadStore(string directory)
         Status = j.Status, TotalBytes = j.TotalBytes, SupportsRanges = j.SupportsRanges, ETag = j.ETag,
         LastModified = j.LastModified, Connections = j.Connections, CreatedAt = j.CreatedAt,
         CompletedAt = j.CompletedAt, Error = j.Error, Notice = j.Notice, ScheduledAt = j.ScheduledAt, ScheduleToken = j.ScheduleToken,
-        IsScheduled = j.IsScheduled, MediaChoice = j.MediaChoice, Referrer = j.Referrer,
+        IsScheduled = j.IsScheduled, ScheduleId = j.ScheduleId, MediaChoice = j.MediaChoice, Referrer = j.Referrer,
         IsAppUpdate = j.IsAppUpdate, AppUpdateVersion = j.AppUpdateVersion, UpdateSha256 = j.UpdateSha256, AudioUrl = j.AudioUrl,
         NetworkInterfaces = j.NetworkInterfaces.Count == 0 ? null : JsonSerializer.Serialize(j.NetworkInterfaces),
         CustomProxyMode = j.Proxy?.Mode, CustomProxyProtocol = j.Proxy?.Protocol, CustomProxyHost = j.Proxy?.Host,

@@ -337,6 +337,20 @@ internal static class StorageAndBridgeTests
             Assert(!await rejected, "Rejected browser download was accepted");
             Assert(!await RunHost(pipeName, "file:///etc/passwd", "bad"), "Unsupported browser URL was accepted");
         });
+        await test("Browser selections reject unsafe URLs and preserve distinct URLs", async () =>
+        {
+            var pipe = "flux-selection-" + Guid.NewGuid().ToString("N");
+            await using var inbox = new BrowserInbox(pipe, allowDownload: (_, _) => Task.FromResult(false));
+            inbox.Start();
+            var urls = new[] { "https://example.org/get?x=1&b=3", "https://example.org/A.zip" };
+            using var result = await RunHostPayload(pipe, new { action = "openBatch", links = urls.Append(urls[0]) });
+            Assert(result.RootElement.GetProperty("accepted").GetBoolean(), "Selection not acknowledged");
+            var batch = inbox.TakeNext();
+            Assert(batch?.Links?.SequenceEqual(urls) == true && !batch.IsExpired, "Missing selection");
+            batch!.Complete(true);
+            using var bad = await RunHostPayload(pipe, new { action = "openBatch", links = urls.Append("file:///bad") });
+            Assert(!bad.RootElement.GetProperty("accepted").GetBoolean() && inbox.TakeNext() == null, "Unsafe link accepted");
+        });
         await test("Browser bridge probes media qualities and hands off openMedia payloads", async () =>
         {
             var pipeName = "flux-media-" + Guid.NewGuid().ToString("N");

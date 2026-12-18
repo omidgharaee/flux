@@ -1,0 +1,96 @@
+/* Shared schedule controls, including the narrow native browser window. */
+.page-actions { flex-wrap: wrap; justify-content: flex-end; }
+.page-actions .button { white-space: nowrap; }
+.plan-overlay { z-index: 80; padding: 16px; }
+.plan-manager.modal { width: min(590px, 100%); max-height: calc(100dvh - 32px); }
+.plan-manager .modal-heading { margin-bottom: 16px; }
+.plan-manager .field-help, .plan-picker .field-help { font-size: 12px; line-height: 1.65; color: var(--muted); }
+.plan-picker, .plan-clock, .plan-manager { min-width: 0; }
+.plan-picker .field-help { margin: 12px 0 0; }
+.plan-intro, .plan-choose, .link-summary, .plan-card header, .plan-card footer, .plan-file {
+    display: flex; align-items: center; gap: 10px;
+}
+.plan-intro, .plan-card header, .plan-file { justify-content: space-between; }
+.plan-intro p { margin: 0; max-width: 60%; }
+.plan-empty { text-align: center; padding: 30px; margin: 20px 0 0; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); }
+.plan-switch {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 16px 0;
+    background: var(--bg); border: 1px solid var(--border); padding: 4px; border-radius: 11px;
+}
+.plan-switch button {
+    padding: 8px; font-size: 12px; font-weight: 600; color: var(--muted);
+    background: transparent; border: 1px solid transparent; border-radius: 8px;
+}
+.plan-switch button:hover { color: var(--text); }
+.plan-switch button[aria-pressed="true"] {
+    background: var(--accent-bg); color: var(--accent); border-color: color-mix(in srgb,var(--accent) 36%,transparent);
+}
+.plan-clock { display: flex; gap: 14px; flex-wrap: wrap; }
+.modal .plan-clock > label, .modal .plan-clock > div {
+    display: grid; grid-template-rows: auto 38px; gap: 6px; flex: 1 1 150px;
+    justify-content: stretch; margin: 0; font-size: 12px; color: var(--text);
+}
+.modal .plan-clock > div { flex-basis: 205px; }
+.plan-dials { display: grid; align-items: center; grid-template-columns: 1fr auto 1fr 1.1fr; gap: 5px; }
+.modal .plan-clock input, .modal .plan-dials select, .modal .plan-choose select {
+    min-width: 0; width: 100%; margin: 0; padding: 6px 8px; height: 38px; font: inherit;
+    color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.plan-choose select { flex: 1; text-overflow: ellipsis; }
+.plan-days { display: grid; grid-template-columns: repeat(auto-fit,minmax(100px,1fr)); gap: 7px; margin-top: 18px; }
+.modal .plan-days label, .modal label.plan-check {
+    margin: 0; padding: 9px; display: flex; align-items: center; gap: 8px; justify-content: flex-start;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; cursor: pointer; color: var(--text);
+}
+.modal label.plan-check { margin-top: 14px; padding: 12px; }
+.plan-picker label.plan-check { margin-top: 0; }
+.modal .plan-days label:has(:checked), .modal label.plan-check:has(:checked) {
+    border-color: color-mix(in srgb,var(--accent) 48%,transparent); background: var(--accent-bg);
+}
+.modal :is(.plan-check,.plan-days,.link-grid) input[type=checkbox] {
+    appearance: auto; width: 16px; min-width: 16px; height: 16px; min-height: 16px;
+    margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; vertical-align: middle;
+}
+.plan-card { background: var(--surface); margin-top: 14px; border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+.plan-card strong { font-size: 15px; overflow-wrap: anywhere; }
+.plan-card header span { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-bg); padding: 3px 10px; border-radius: 99px; white-space: nowrap; }
+.plan-card p, .plan-card details { font-size: 12px; color: var(--muted); margin: 7px 0 10px; }
+.plan-card summary { cursor: pointer; color: var(--text); }
+.plan-card footer { border-top: 1px solid var(--border); padding-top: 10px; flex-wrap: wrap; gap: 5px; }
+.plan-card footer .button, .link-summary .button { padding: 6px 10px; font-size: 12px; }
+.plan-card footer .button:last-child { margin-inline-start: auto; color: var(--red); }
+.plan-file { padding: 6px 0; }
+.plan-file bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-file span { flex-shrink: 0; }
+.modal.batch-modal { width: min(760px,100%); max-width: 100%; }
+.batch-modal .settings-tabs { margin-bottom: 12px; }
+.batch-body .settings-tabs { background: none; border: none; padding: 0; }
+.batch-body .settings-tabs button { font-size: 11px; }
+.browser-only .batch-modal .batch-body { flex: 1; overflow-y: auto; min-height: 0; }
+.link-summary { margin: 12px 0 8px; flex-wrap: wrap; gap: 4px; }
+.link-summary strong { margin-inline-end: auto; color: var(--accent); font-size: 12px; }
+.link-scroll { max-height: min(34vh,320px); overflow: auto; border: 1px solid var(--border); border-radius: 11px; }
+.browser-only .link-scroll { max-height: calc(100dvh - 250px); }
+.link-grid { width: 100%; table-layout: fixed; border-spacing: 0; font-size: 12px; }
+.link-grid :is(td,th) { text-align: start; padding: 10px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link-grid th { background: var(--surface-2); color: var(--muted); font-size: 11px; position: sticky; top: 0; z-index: 1; }
+.link-grid th:first-child { width: 36px; }
+.link-grid th:nth-child(3) { width: 16%; }
+.link-grid th:last-child { width: 100px; }
+.link-grid td { border-top: 1px solid var(--border); color: var(--muted); }
+.link-grid tbody tr { cursor: pointer; }
+.link-grid tbody tr:hover { background: var(--surface-2); }
+.link-grid .picked td { color: var(--text); background: color-mix(in srgb,var(--accent) 5%,transparent); }
+.link-grid .picked td:nth-child(3) { color: var(--accent); font-weight: 600; }
+.link-grid td:last-child { font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) {
+    .page-heading { flex-wrap: wrap; gap: 10px; }
+}
+@media (max-width: 540px) {
+    .plan-manager.modal { padding: 18px; }
+    .plan-choose { flex-wrap: wrap; }
+    .plan-choose select { flex-basis: 100%; }
+    .plan-days { grid-template-columns: repeat(3,1fr); }
+    .plan-days label { font-size: 11px; }
+}

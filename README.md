@@ -35,6 +35,8 @@
 - **Floating Video Overlay**: Displays a **Download** button (with the Flux icon) on real web video players with a quality selector and one-click **MP3 · Audio only** option, while automatically filtering out thumbnail hover previews (Google Search, YouTube homepage/sidebar, link-wrapped cards, and decorative background loops).
 
 ### Scheduler, Batch & Desktop UX
+- **Scheduler** opens the schedule manager. Give a queue a name, choose a local date or weekdays and set the time with AM/PM. Start now runs the unfinished files, Stop pauses that queue, and Remove keeps files on disk. To resume automatic starts, edit the schedule and enable it. New files use the next selected occurrence. Completed files are never downloaded again automatically.
+- In single and batch dialogs, turn on scheduling in the **Scheduler** tab. Choose a one-time start or select or create a saved schedule. Flux needs to be running, including in the tray. Optional shutdown is off by default. It requires successful completion and no other active transfers, and can be cancelled during the 60-second countdown.
 - **Persistent Scheduler**: Schedule downloads for a specific local date/time via Hangfire + SQLite (`Sequential` or `Parallel` queue mode), with **Start Now**, **Edit Schedule**, **Cancel All Schedules**, and **Start Cancelled**.
 - **Batch Add**: Paste multiple URLs, import from a `.txt` file, or scrape links from any web page (`Discover Links`) with concurrent remote size checking.
 - **Proxy Support & Credential Security**: `Direct`, `System`, or `Manual` (`HTTP`, `HTTPS`, `SOCKS5`) proxies globally or per download. Proxy passwords are encrypted via Windows `SecureStorage` and never stored in SQLite.
@@ -64,6 +66,7 @@
 5. When updating Flux to a newer version, open `chrome://extensions` or `edge://extensions` and click the **Reload** (`↻`) button on the **Flux Download Manager** card.
 
 ### Notes on Browser Integration
+- Select several links on a page and choose **Download All Links with Flux** from the context menu. Review the format and size, select the rows you want, then add them now or schedule them. A dash means the site did not provide enough information. After updating the unpacked extension, reload it and refresh open tabs.
 - Right-click an HTTP or HTTPS link and choose **Download with Flux** to open the download dialog. This also works for links without a file extension.
 - **File Types Allowlist**: Customize which extensions are intercepted under **Settings → File Types** (comma, space, or newline separated; leading dots are optional; an empty list disables automatic file interception).
 - **Exclusions**: Incognito/InPrivate downloads, downloads started by other extensions, `blob:`/`data:` URLs, and browser downloads that finish before being paused stay in the browser.

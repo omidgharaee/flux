@@ -40,7 +40,16 @@ try
         Uri.TryCreate(candidate.Trim(), UriKind.Absolute, out var u) &&
         u.Scheme is "http" or "https" && string.IsNullOrEmpty(u.UserInfo);
 
-    var url = OptionalString(root, "url");
+    var isBatch = action == "openBatch";
+    string[]? links = null;
+    if (isBatch)
+    {
+        var array = root.GetProperty("links");
+        if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() is < 1 or > 500) throw new InvalidDataException();
+        links = array.EnumerateArray().Select(x => x.GetString() ?? "").Distinct(StringComparer.Ordinal).ToArray();
+        if (links.Any(link => !IsValidHttp(link))) throw new InvalidDataException();
+    }
+    var url = links?.First() ?? OptionalString(root, "url");
     var pageUrl = OptionalString(root, "pageUrl");
     if (!IsValidHttp(url))
     {
@@ -138,7 +147,7 @@ try
         catch (TimeoutException)
         {
             pipe.Dispose();
-            if (!isProbe && !isMediaOpen)
+            if (!isBatch && !isProbe && !isMediaOpen)
             {
                 // Reject non-matching automatic downloads before starting the app, using only its committed SQLite setting.
                 using var settingsKey = Registry.CurrentUser.OpenSubKey(@"Software\FluxDownloadManager");
@@ -174,6 +183,7 @@ try
         var pipeMessage = JsonSerializer.Serialize(new
         {
             Action = action,
+            Links = links,
             Url = url,
             FileName = fileName,
             Referrer = referrer,

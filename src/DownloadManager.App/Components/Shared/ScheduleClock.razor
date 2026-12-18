@@ -1,0 +1,30 @@
+@using L = DownloadManager.Core.Localization.Messages
+<div class="plan-clock">
+    @if (ShowDate)
+    {
+        <label>@L.Get("PlanDate")<input type="date" dir="ltr" @bind="Date" /></label>
+    }
+    <div>
+        <span>@L.Get("PlanTime")</span>
+        <div class="plan-dials" dir="ltr">
+            <select aria-label="@L.Get("PlanHour")" @bind="Hour">
+                @foreach (var h in Enumerable.Range(1, 12)) { <option value="@h">@h.ToString("00")</option> }
+            </select>
+            <b>:</b>
+            <select aria-label="@L.Get("PlanMinute")" @bind="Minute">
+                @foreach (var m in Enumerable.Range(0, 60)) { <option value="@m">@m.ToString("00")</option> }
+            </select>
+            <select aria-label="@L.Get("PlanPeriod")" @bind="Period"><option value="0">AM</option><option value="1">PM</option></select>
+        </div>
+    </div>
+</div>
+@code {
+    [Parameter, EditorRequired] public ScheduleChoice Value { get; set; } = default!;
+    [Parameter] public bool ShowDate { get; set; } = true;
+    private DateTime Date { get => Value.Local.Date; set => Value.Local = value.Date + Value.Local.TimeOfDay; }
+    private int Hour { get => (Value.Local.Hour + 11) % 12 + 1; set => SetTime(value, Minute, Period); }
+    private int Minute { get => Value.Local.Minute; set => SetTime(Hour, value, Period); }
+    private int Period { get => Value.Local.Hour / 12; set => SetTime(Hour, Minute, value); }
+    private void SetTime(int hour, int minute, int period) =>
+        Value.Local = Date.AddHours(hour % 12 + 12 * period).AddMinutes(minute);
+}

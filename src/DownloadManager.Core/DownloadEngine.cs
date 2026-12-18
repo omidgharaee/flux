@@ -16,7 +16,7 @@ using SqliteStorage.Hangfire;
 namespace DownloadManager.Core;
 
 /// <summary>Native streaming engine, independent of MAUI and its UI thread.</summary>
-public sealed class DownloadEngine : IAsyncDisposable
+public sealed partial class DownloadEngine : IAsyncDisposable
 {
     private const int MaxSegments = 16384;
     private readonly EngineOptions _options;
@@ -78,6 +78,7 @@ public sealed class DownloadEngine : IAsyncDisposable
             try { _instanceLock = new FileStream(Path.Combine(_options.StateDirectory, "engine.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException ex) { throw new IOException(L.Get("EngineInUse"), ex); }
             await _store.InitializeAsync();
+            _schedules = await _store.LoadSchedulesAsync();
             var stored = await _store.LoadAsync();
             var migratedLegacy = false;
             SavedState? state = stored is { } saved ? new SavedState { Settings = saved.Settings, Jobs = saved.Jobs } : null;
@@ -203,7 +204,8 @@ public sealed class DownloadEngine : IAsyncDisposable
         j.SupportsRanges && (j.ETag != null || j.LastModified != null), j.Connections,
         j.Segments.Select(s => new SegmentSnapshot(s.Start, s.End, s.DownloadedBytes)).ToArray(),
         j.CreatedAt, j.CompletedAt, j.Error, j.Notice, j.ScheduledAt, j.MediaChoice,
-        j.NetworkInterfaces.ToArray(), j.Referrer, j.IsAppUpdate, j.AppUpdateVersion, j.UpdateSha256);
+        j.NetworkInterfaces.ToArray(), j.Referrer, j.IsAppUpdate, j.AppUpdateVersion, j.UpdateSha256, j.ScheduleId,
+        j.ScheduleId is Guid id ? _schedules.FirstOrDefault(q => q.Id == id)?.Name : null);
 
     public async Task<Guid> RedownloadAsync(Guid id)
     {
@@ -268,6 +270,8 @@ public sealed class DownloadEngine : IAsyncDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            if (request.ScheduleId is Guid scheduleId)
+                request = request with { ScheduledAt = ScheduleDue(scheduleId) };
             var name = !string.IsNullOrWhiteSpace(request.FileName) ? request.FileName : NameFromUrl(request.Url);
             job = new()
             {
@@ -278,7 +282,7 @@ public sealed class DownloadEngine : IAsyncDisposable
                 Status = request.ScheduledAt == null ? DownloadStatus.Queued : DownloadStatus.Scheduled,
                 ScheduledAt = request.ScheduledAt?.ToUniversalTime(),
                 ScheduleToken = request.ScheduledAt == null ? null : Guid.NewGuid(),
-                IsScheduled = request.ScheduledAt != null,
+                IsScheduled = request.ScheduledAt != null, ScheduleId = request.ScheduleId,
                 Proxy = customProxy,
                 MediaChoice = mediaChoice,
                 Referrer = referrer,
@@ -310,7 +314,7 @@ public sealed class DownloadEngine : IAsyncDisposable
     }
 
     /// <summary>Changes a waiting schedule. Only not-yet-started downloads can be edited.</summary>
-    public async Task UpdateScheduleAsync(Guid id, DateTimeOffset scheduledAt)
+    public async Task UpdateScheduleAsync(Guid id, DateTimeOffset scheduledAt, Guid? scheduleId = null)
     {
         await InitializeAsync();
         if (scheduledAt <= DateTimeOffset.UtcNow) throw new ArgumentException(L.Get("ScheduleMustBeFuture"));
@@ -321,8 +325,10 @@ public sealed class DownloadEngine : IAsyncDisposable
             if (job.Status is not (DownloadStatus.Scheduled or DownloadStatus.ScheduleCancelled) &&
                 !(job.Status == DownloadStatus.Paused && job.ScheduledAt != null))
                 throw new InvalidOperationException(L.Get("ScheduleAlreadyStarted"));
+            if (scheduleId is Guid key) scheduledAt = ScheduleDue(key);
             job.Status = DownloadStatus.Scheduled;
             job.IsScheduled = true;
+            job.ScheduleId = scheduleId;
             job.ScheduledAt = scheduledAt.ToUniversalTime();
             job.ScheduleToken = token = Guid.NewGuid();
             _pendingCreates.Add(id);
@@ -488,6 +494,7 @@ public sealed class DownloadEngine : IAsyncDisposable
                 (j.Status is DownloadStatus.Scheduled or DownloadStatus.Queued ||
                  j.Status == DownloadStatus.Paused && j.ScheduledAt != null)))
             {
+                job.ScheduleId = null;
                 job.Status = DownloadStatus.ScheduleCancelled;
                 job.ScheduledAt = null;
                 job.ScheduleToken = null;
@@ -505,6 +512,8 @@ public sealed class DownloadEngine : IAsyncDisposable
         {
             var job = Find(id);
             if (job.Status is not (DownloadStatus.Paused or DownloadStatus.Failed)) return;
+            if (job.ScheduleId is Guid key && !FindSchedule(key).Enabled)
+                throw new InvalidOperationException(L.Get("QueueStopped"));
             job.Error = null;
             if (job.IsScheduled && job.ScheduledAt is { } scheduled && scheduled > DateTimeOffset.UtcNow)
             {
@@ -528,6 +537,7 @@ public sealed class DownloadEngine : IAsyncDisposable
     {
         await InitializeAsync();
         DownloadStatus previousStatus;
+        Guid? previousScheduleId;
         bool previousScheduled;
         DateTimeOffset? previousDue;
         Guid? previousToken;
@@ -538,6 +548,8 @@ public sealed class DownloadEngine : IAsyncDisposable
             if (!valid) throw new InvalidOperationException(L.Get("ScheduleAlreadyStarted"));
             previousStatus = job.Status;
             previousScheduled = job.IsScheduled;
+            previousScheduleId = job.ScheduleId;
+            job.ScheduleId = null;
             previousDue = job.ScheduledAt;
             previousToken = job.ScheduleToken;
             job.Status = DownloadStatus.Queued;
@@ -556,6 +568,7 @@ public sealed class DownloadEngine : IAsyncDisposable
             {
                 job.Status = previousStatus;
                 job.IsScheduled = previousScheduled;
+                job.ScheduleId = previousScheduleId;
                 job.ScheduledAt = previousDue;
                 job.ScheduleToken = previousToken;
                 MarkJobDirty(id);
@@ -1202,7 +1215,8 @@ public sealed class DownloadEngine : IAsyncDisposable
                 running.Cancellation.Dispose();
             }
             running.Transport.Release();
-            await SaveAsync();
+            if (await SaveAsync() && job.Status == DownloadStatus.Completed && job.ScheduleId is Guid id && CanShutdown(id))
+                ShutdownRequested?.Invoke(id);
         }
     }
 
@@ -1251,7 +1265,7 @@ public sealed class DownloadEngine : IAsyncDisposable
         return (info.FileName, info.Size);
     }
 
-    public async Task<(string FileName, long? Size, bool SupportsRanges)> GetRemoteInfoAsync(string url, ProxySettings? proxy = null, string? networkInterfaceId = null, CancellationToken cancellationToken = default, string? referrer = null)
+    public async Task<(string FileName, long? Size, bool SupportsRanges, string? Format)> GetRemoteInfoAsync(string url, ProxySettings? proxy = null, string? networkInterfaceId = null, CancellationToken cancellationToken = default, string? referrer = null)
     {
         await InitializeAsync();
         ValidateUrl(url);
@@ -1259,7 +1273,11 @@ public sealed class DownloadEngine : IAsyncDisposable
         try
         {
             var remote = await ProbeWithRetryAsync(transport.Client, url.Trim(), cancellationToken, referrer: referrer);
-            return (CleanFileName(remote.FileName ?? NameFromUrl(remote.ResolvedUri.ToString())), remote.Length, remote.Ranges);
+            var name = CleanFileName(remote.FileName ?? NameFromUrl(remote.ResolvedUri.ToString()));
+            var ext = Path.GetExtension(name).TrimStart('.');
+            var format = ext.Length is > 0 and <= 12 ? ext.ToUpperInvariant()
+                : remote.Mime == "application/octet-stream" ? null : remote.Mime;
+            return (name, remote.Length, remote.Ranges, format);
         }
         finally { transport.Release(); }
     }
@@ -1267,11 +1285,7 @@ public sealed class DownloadEngine : IAsyncDisposable
     public async Task<long?> GetRemoteSizeAsync(string url, CancellationToken cancellationToken = default, ProxySettings? proxy = null)
     {
         if (YouTubeMedia.IsYouTube(url)) return null;
-        await InitializeAsync();
-        ValidateUrl(url);
-        var transport = AcquireTransport(proxy);
-        try { return (await ProbeWithRetryAsync(transport.Client, url.Trim(), cancellationToken)).Length; }
-        finally { transport.Release(); }
+        return (await GetRemoteInfoAsync(url, proxy, cancellationToken: cancellationToken)).Size;
     }
 
     public async Task<string> FetchPageTextAsync(string url, ProxySettings? proxy = null, CancellationToken cancellationToken = default)
@@ -1376,7 +1390,7 @@ public sealed class DownloadEngine : IAsyncDisposable
         // A zero-byte 200 may be a response specific to the probe. Confirm it with a full GET.
         var result = new RemoteFile(ranges ? range!.Length : empty ? 0 : response.Content.Headers.ContentLength,
             ranges, response.Headers.ETag is { IsWeak: false } etag ? etag.ToString() : null,
-            response.Content.Headers.LastModified, name, resolved, empty);
+            response.Content.Headers.LastModified, name, resolved, empty, response.Content.Headers.ContentType?.MediaType);
         // Drain the 1-byte probe body so SocketsHttpHandler returns the warmed TLS socket to the pool.
         if (ranges && response.Content.Headers.ContentLength == 1)
         {
@@ -1876,6 +1890,7 @@ public sealed class DownloadEngine : IAsyncDisposable
     private async Task<bool> SaveAsync()
     {
         await _storeLock.WaitAsync();
+        DownloadSchedule[]? schedules = null;
         List<DownloadData> dirtyCopies = [];
         List<Guid> removedIds = [];
         try
@@ -1890,7 +1905,12 @@ public sealed class DownloadEngine : IAsyncDisposable
                     if (!_lastCheckpoint.TryGetValue(id, out var prev) || prev != current)
                         _dirtyJobs.Add(id);
                 }
-                if (_dirtyJobs.Count == 0 && _removedJobs.Count == 0) return true;
+                if (_schedulesDirty)
+                {
+                    schedules = _schedules.ToArray();
+                    _schedulesDirty = false;
+                }
+                if (schedules == null && _dirtyJobs.Count == 0 && _removedJobs.Count == 0) return true;
                 foreach (var id in _dirtyJobs)
                 {
                     var job = _jobs.FirstOrDefault(j => j.Id == id);
@@ -1910,13 +1930,14 @@ public sealed class DownloadEngine : IAsyncDisposable
                 _dirtyJobs.Clear();
                 _removedJobs.Clear();
             }
-            await _store.SaveDeltaAsync(null, dirtyCopies, removedIds);
+            await _store.SaveDeltaAsync(null, dirtyCopies, removedIds, schedules);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or DbUpdateException)
         {
             lock (_gate)
             {
+                if (schedules != null) _schedulesDirty = true;
                 foreach (var copy in dirtyCopies) _dirtyJobs.Add(copy.Id);
                 foreach (var id in removedIds) _removedJobs.Add(id);
             }
@@ -2161,7 +2182,7 @@ public sealed class DownloadEngine : IAsyncDisposable
     }
 
     private sealed class StallRescueException : Exception;
-    private sealed record RemoteFile(long? Length, bool Ranges, string? ETag, DateTimeOffset? LastModified, string? FileName, Uri ResolvedUri, bool EmptyRange);
+    private sealed record RemoteFile(long? Length, bool Ranges, string? ETag, DateTimeOffset? LastModified, string? FileName, Uri ResolvedUri, bool EmptyRange, string? Mime);
     private sealed class RunningDownload(CancellationTokenSource cancellation, DownloadTransport transport)
     {
         public DownloadTransport Transport { get; } = transport;
