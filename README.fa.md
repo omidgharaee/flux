@@ -97,7 +97,7 @@ dotnet run --project src/DownloadManager.App -c Release
 
 ### ساخت نصاب تک‌فایل (Self-Contained)
 ```powershell
-# افزایش خودکار نسخهٔ Patch و ساخت Flux-Installer.exe
+# برای افزایش نسخه Y بزنید. با Enter نسخهٔ فعلی حفظ می‌شود.
 ./Build-Installer.ps1
 
 # یا ساخت بدون تغییر نسخه در فایل‌های csproj

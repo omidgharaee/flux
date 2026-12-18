@@ -40,7 +40,15 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     $versionParts = @($displayVersion.Split('.') | ForEach-Object { [long]$_ })
     if ($versionParts.Count -eq 2) { $versionParts += 0 }
     if (-not $NoVersionBump) {
-        $versionParts[2]++
+        $nextVersion = "$($versionParts[0]).$($versionParts[1]).$($versionParts[2] + 1)"
+        do {
+            $answer = ([string](Read-Host "Increase version from $displayVersion to $nextVersion before building the installer? [y/N]")).Trim()
+        } until ($answer -in @('', 'n', 'no', 'y', 'yes'))
+        if ($answer -in @('y', 'yes')) {
+            $versionParts[2]++
+        } else {
+            $NoVersionBump = $true
+        }
     }
 } else {
     $trimmedVersion = $Version.Trim().TrimStart('v', 'V')

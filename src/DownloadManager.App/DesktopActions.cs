@@ -57,11 +57,33 @@ public sealed class DesktopActions
         }
     }
 
-    public void ApplyWindowTitleBar(Microsoft.UI.Xaml.Window native, bool isLight)
+    public void ConfigureTitleBar(Window window)
     {
-        var titleBar = native.AppWindow.TitleBar;
+        // MAUI draws the caption itself when content extends into the Windows title bar.
+        if (Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported())
+        {
+            var caption = new TitleBar { HeightRequest = 32 };
+            caption.SetBinding(TitleBar.TitleProperty, new Binding(nameof(Window.Title), source: window));
+            window.TitleBar = caption;
+        }
+        ApplyWindowTitleBar(window, EffectiveTheme == "light");
+        window.Created += (_, _) => ApplyWindowTitleBar(window, EffectiveTheme == "light");
+    }
+
+    private static void ApplyWindowTitleBar(Window window, bool isLight)
+    {
         var bg = isLight ? global::Windows.UI.Color.FromArgb(255, 238, 242, 246) : global::Windows.UI.Color.FromArgb(255, 12, 17, 25);
         var fg = isLight ? global::Windows.UI.Color.FromArgb(255, 15, 23, 42) : global::Windows.UI.Color.FromArgb(255, 214, 224, 235);
+        if (window.TitleBar is TitleBar caption)
+        {
+            caption.BackgroundColor = Color.FromRgb(bg.R, bg.G, bg.B);
+            caption.ForegroundColor = Color.FromRgb(fg.R, fg.G, fg.B);
+        }
+        if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window native) return;
+        if (native.Content is Microsoft.UI.Xaml.FrameworkElement root)
+            root.RequestedTheme = isLight ? Microsoft.UI.Xaml.ElementTheme.Light : Microsoft.UI.Xaml.ElementTheme.Dark;
+        if (!Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported()) return;
+        var titleBar = native.AppWindow.TitleBar;
         var hoverBg = isLight ? global::Windows.UI.Color.FromArgb(255, 224, 231, 240) : global::Windows.UI.Color.FromArgb(255, 28, 39, 54);
         var hoverFg = isLight ? global::Windows.UI.Color.FromArgb(255, 15, 23, 42) : global::Windows.UI.Color.FromArgb(255, 240, 246, 252);
         var inactiveFg = isLight ? global::Windows.UI.Color.FromArgb(255, 100, 116, 139) : global::Windows.UI.Color.FromArgb(255, 120, 138, 158);
@@ -99,10 +121,7 @@ public sealed class DesktopActions
                 app.UserAppTheme = isLight ? AppTheme.Light : AppTheme.Dark;
 #if WINDOWS
                 foreach (var window in app.Windows)
-                {
-                    if (window.Handler?.PlatformView is Microsoft.UI.Xaml.Window native)
-                        ApplyWindowTitleBar(native, isLight);
-                }
+                    ApplyWindowTitleBar(window, isLight);
 #endif
             }
             EffectiveThemeChanged?.Invoke(effective);

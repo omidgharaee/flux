@@ -93,7 +93,7 @@ dotnet run --project src/DownloadManager.App -c Release
 
 ### Build the Self-Contained Installer
 ```powershell
-# Bumps the patch version and builds Flux-Installer.exe
+# Build Flux-Installer.exe. Enter Y to increase the patch version or press Enter to keep it.
 ./Build-Installer.ps1
 
 # Or build without modifying version tags in .csproj files

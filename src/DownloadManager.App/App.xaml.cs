@@ -44,12 +44,12 @@ public partial class App : Application
         _browserWindow = window;
         window.Destroying += (_, _) => { request.Complete(false); _browserWindow = null; MainThread.BeginInvokeOnMainThread(ShowNextBrowserDownload); };
 #if WINDOWS
+        _desktop.ConfigureTitleBar(window);
         window.Created += (_, _) =>
         {
             if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window native) return;
             var icon = Path.Combine(AppContext.BaseDirectory, "appicon.ico");
             if (File.Exists(icon)) native.AppWindow.SetIcon(icon);
-            _desktop.ApplyWindowTitleBar(native, _desktop.EffectiveTheme == "light");
             var appWindow = native.AppWindow;
             var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
             if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
@@ -92,12 +92,12 @@ public partial class App : Application
             MainThread.BeginInvokeOnMainThread(ShowNextCompletion);
         };
 #if WINDOWS
+        _desktop.ConfigureTitleBar(window);
         window.Created += (_, _) =>
         {
             if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window native) return;
             var icon = Path.Combine(AppContext.BaseDirectory, "appicon.ico");
             if (File.Exists(icon)) native.AppWindow.SetIcon(icon);
-            _desktop.ApplyWindowTitleBar(native, _desktop.EffectiveTheme == "light");
             native.AppWindow.Show();
             native.Activate();
         };
@@ -113,6 +113,7 @@ public partial class App : Application
             MinimumWidth = 880, MinimumHeight = 640
         };
 #if WINDOWS
+        _desktop.ConfigureTitleBar(window);
         window.Created += (_, _) =>
         {
             if (window.Handler?.PlatformView is Microsoft.UI.Xaml.Window native)
@@ -125,7 +126,6 @@ public partial class App : Application
                 var iconPath = Path.Combine(AppContext.BaseDirectory, "appicon.ico");
                 if (File.Exists(iconPath)) native.AppWindow.SetIcon(iconPath);
                 native.AppWindow.TitleBar.IconShowOptions = Microsoft.UI.Windowing.IconShowOptions.ShowIconAndSystemMenu;
-                _desktop.ApplyWindowTitleBar(native, _desktop.EffectiveTheme == "light");
                 var exiting = false;
                 TrayService? tray = null;
                 var suppressInitialShow = false;
