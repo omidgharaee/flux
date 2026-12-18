@@ -633,4 +633,6 @@
   <data name="LinkFormat"><value>Format</value></data>
   <data name="ScheduleSelected"><value>Schedule selected</value></data>
   <data name="QueueEnabled"><value>Enable scheduled starts</value></data>
+  <data name="ResizeColumn"><value>Resize {0}</value></data>
+  <data name="ResizeHint"><value>Drag to resize. Double-click to fit the content.</value></data>
 </root>

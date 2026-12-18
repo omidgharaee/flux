@@ -198,11 +198,26 @@ public sealed partial class DownloadEngine : IAsyncDisposable
         }
     }
 
-    private DownloadSnapshot ToSnapshot(DownloadData j) => new(
+    /// <summary>Only running transfers, without copying history or segment details for the tray.</summary>
+    public IReadOnlyList<DownloadSnapshot> GetActiveSummaries()
+    {
+        lock (_gate)
+        {
+            if (_running.Count == 0) return [];
+            return _running.Values.Select(r => r.Job)
+                .Where(j => j.Status is DownloadStatus.Connecting or DownloadStatus.Downloading or DownloadStatus.Retrying)
+                .OrderBy(j => j.CreatedAt)
+                .Select(j => ToSnapshot(j, includeSegments: false)).ToArray();
+        }
+    }
+
+    private DownloadSnapshot ToSnapshot(DownloadData j) => ToSnapshot(j, includeSegments: true);
+
+    private DownloadSnapshot ToSnapshot(DownloadData j, bool includeSegments) => new(
         j.Id, j.Url, j.FileName, j.FinalPath, j.Status, j.TotalBytes, j.BytesWritten,
         j.Status == DownloadStatus.Downloading && _meters.TryGetValue(j.Id, out var meter) ? meter.Speed : 0,
         j.SupportsRanges && (j.ETag != null || j.LastModified != null), j.Connections,
-        j.Segments.Select(s => new SegmentSnapshot(s.Start, s.End, s.DownloadedBytes)).ToArray(),
+        includeSegments ? j.Segments.Select(s => new SegmentSnapshot(s.Start, s.End, s.DownloadedBytes)).ToArray() : [],
         j.CreatedAt, j.CompletedAt, j.Error, j.Notice, j.ScheduledAt, j.MediaChoice,
         j.NetworkInterfaces.ToArray(), j.Referrer, j.IsAppUpdate, j.AppUpdateVersion, j.UpdateSha256, j.ScheduleId,
         j.ScheduleId is Guid id ? _schedules.FirstOrDefault(q => q.Id == id)?.Name : null);
@@ -674,7 +689,7 @@ public sealed partial class DownloadEngine : IAsyncDisposable
                         if (IsSequentialBlockedLocked(job, now)) continue;
                         var transport = job.Proxy == null ? _transport : new DownloadTransport(job.Proxy, _options);
                         if (job.Proxy == null) transport.AddReference();
-                        var running = new RunningDownload(CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token), transport);
+                        var running = new RunningDownload(job, CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token), transport);
                         job.Status = DownloadStatus.Connecting;
                         job.ScheduledAt = null;
                         job.ScheduleToken = null;
@@ -2183,8 +2198,9 @@ public sealed partial class DownloadEngine : IAsyncDisposable
 
     private sealed class StallRescueException : Exception;
     private sealed record RemoteFile(long? Length, bool Ranges, string? ETag, DateTimeOffset? LastModified, string? FileName, Uri ResolvedUri, bool EmptyRange, string? Mime);
-    private sealed class RunningDownload(CancellationTokenSource cancellation, DownloadTransport transport)
+    private sealed class RunningDownload(DownloadData job, CancellationTokenSource cancellation, DownloadTransport transport)
     {
+        public DownloadData Job { get; } = job;
         public DownloadTransport Transport { get; } = transport;
         public CancellationTokenSource Cancellation { get; } = cancellation;
         public Task Task { get; set; } = Task.CompletedTask;

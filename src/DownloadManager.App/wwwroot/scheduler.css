@@ -63,21 +63,46 @@
 .plan-file { padding: 6px 0; }
 .plan-file bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-file span { flex-shrink: 0; }
-.modal.batch-modal { width: min(760px,100%); max-width: 100%; }
-.batch-modal .settings-tabs { margin-bottom: 12px; }
+.modal.batch-modal { width: min(920px,100%); max-width: 100%; }
+.browser-only .modal.batch-modal { width: 100%; padding: 14px 20px; }
+.batch-modal .settings-tabs { display: flex; padding: 4px; gap: 4px; margin-bottom: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 11px; }
+.batch-modal .settings-tabs button { display: flex; justify-content: center; align-items: center; gap: 7px; padding: 6px; }
+.batch-modal .settings-tabs .icon { width: 15px; height: 15px; }
+.batch-body { margin: 0; padding: 0; border: 0; min-width: 0; width: 100%; }
+.batch-body:disabled { opacity: .7; }
 .batch-body .settings-tabs { background: none; border: none; padding: 0; }
 .batch-body .settings-tabs button { font-size: 11px; }
-.browser-only .batch-modal .batch-body { flex: 1; overflow-y: auto; min-height: 0; }
-.link-summary { margin: 12px 0 8px; flex-wrap: wrap; gap: 4px; }
-.link-summary strong { margin-inline-end: auto; color: var(--accent); font-size: 12px; }
-.link-scroll { max-height: min(34vh,320px); overflow: auto; border: 1px solid var(--border); border-radius: 11px; }
-.browser-only .link-scroll { max-height: calc(100dvh - 250px); }
-.link-grid { width: 100%; table-layout: fixed; border-spacing: 0; font-size: 12px; }
-.link-grid :is(td,th) { text-align: start; padding: 10px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.link-grid th { background: var(--surface-2); color: var(--muted); font-size: 11px; position: sticky; top: 0; z-index: 1; }
-.link-grid th:first-child { width: 36px; }
-.link-grid th:nth-child(3) { width: 16%; }
-.link-grid th:last-child { width: 100px; }
+.browser-only .batch-body { flex: 1; overflow-y: auto; min-height: 0; }
+.browser-only .batch-details { height: 100%; display: flex; flex-direction: column; }
+.batch-modal .modal-footer { margin-top: 14px; padding-top: 12px; justify-content: flex-end; }
+.batch-modal .modal-footer .primary { flex: 0 1 auto; min-width: 160px; }
+.link-summary { margin: 4px 0 10px; flex-wrap: wrap; gap: 6px; }
+.link-summary strong { color: var(--text); font-size: 12px; }
+.link-summary bdi { color: var(--accent); background: var(--accent-bg); border-radius: 12px; padding: 2px 9px; font-size: 11px; font-weight: 600; }
+.link-summary button:first-of-type { margin-inline-start: auto; }
+.link-summary .button.ghost { color: var(--text); }
+.link-scroll { max-height: min(38vh,400px); overflow: auto; border: 1px solid var(--border); border-radius: 11px; }
+.browser-only .link-scroll { max-height: none; min-height: 86px; }
+.link-grid {
+    --url-min: 150px;
+    --format-width: 92px;
+    --size-width: 108px;
+    width: 100%;
+    min-width: calc(42px + var(--url-min) + var(--format-width) + var(--size-width));
+    table-layout: fixed; border-spacing: 0; font-size: 12px;
+}
+.link-grid :is(td,th) { text-align: start; padding: 0 12px; height: 42px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link-grid th { height: 38px; background: var(--surface-2); color: var(--muted); font-size: 11px; position: sticky; top: 0; z-index: 1; }
+.link-grid th:first-child { width: 42px; }
+.link-grid th:nth-child(3) { width: var(--format-width); }
+.link-grid th:last-child { width: var(--size-width); }
+.link-grid .column-grip {
+    position: absolute; inset-block: 0; inset-inline-end: 0; width: 14px;
+    cursor: col-resize; touch-action: none; display: grid; place-items: center;
+}
+.column-grip::after { content: ""; height: 17px; width: 3px; border-inline: 1px solid var(--faint); opacity: .65; }
+.column-grip:is(:hover, :focus-visible, .dragging) { background: var(--accent-bg); outline: none; }
+.column-grip:is(:hover, :focus-visible, .dragging)::after { opacity: 1; border-color: var(--accent); }
 .link-grid td { border-top: 1px solid var(--border); color: var(--muted); }
 .link-grid tbody tr { cursor: pointer; }
 .link-grid tbody tr:hover { background: var(--surface-2); }

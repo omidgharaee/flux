@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace DownloadManager.App;
 
 /// <summary>Owns a hidden Win32 window and notification-area icon on a dedicated message thread.</summary>
-public sealed class TrayService : IDisposable
+public sealed partial class TrayService : IDisposable
 {
     private const uint CallbackMessage = 0x8001, WmUpdateLanguage = 0x8002, WmEnsureIcon = 0x8003;
     private const uint WmClose = 0x0010, WmDestroy = 0x0002, WmTimer = 0x0113;
@@ -23,7 +23,13 @@ public sealed class TrayService : IDisposable
     private bool _ownsIcon;
     private bool _timerActive;
 
-    public TrayService(Action show, Action exit) { _show = show; _exit = exit; L.LanguageChanged += UpdateLanguage; }
+    public TrayService(Action show, Action exit, Action<int, int> showDownloads)
+    {
+        _show = show;
+        _exit = exit;
+        _showDownloads = showDownloads;
+        L.LanguageChanged += UpdateLanguage;
+    }
     private void UpdateLanguage() { var hwnd = Volatile.Read(ref _window); if (hwnd != IntPtr.Zero) PostMessage(hwnd, WmUpdateLanguage, IntPtr.Zero, IntPtr.Zero); }
     public bool IsAvailable => _added;
 
@@ -80,6 +86,7 @@ public sealed class TrayService : IDisposable
         finally
         {
             var hwnd = Volatile.Read(ref _window);
+            RemoveDownloadIcon();
             if (_timerActive && hwnd != IntPtr.Zero) { KillTimer(hwnd, RetryTimerId); _timerActive = false; }
             if (_added) { var data = IconData(); ShellNotifyIcon(2, ref data); _added = false; }
             if (hwnd != IntPtr.Zero) DestroyWindow(hwnd);
@@ -106,6 +113,7 @@ public sealed class TrayService : IDisposable
     }
     private IntPtr WindowProcedure(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
     {
+        if (message == WmDownloads) { UpdateDownloadIcon(); return IntPtr.Zero; }
         if (message == WmUpdateLanguage) { if (_added) { var data = IconData(); ShellNotifyIcon(1, ref data); } return IntPtr.Zero; }
         if (message == WmEnsureIcon || (message == WmTimer && (ulong)wParam == (ulong)RetryTimerId))
         {
@@ -116,12 +124,20 @@ public sealed class TrayService : IDisposable
         if (message == _taskbarCreated && _taskbarCreated != 0)
         {
             AddIcon();
+            _downloadAdded = false;
+            UpdateDownloadIcon();
             if (_added && _timerActive) { KillTimer(hwnd, RetryTimerId); _timerActive = false; }
             return IntPtr.Zero;
         }
         if (message == CallbackMessage)
         {
             var mouse = unchecked((uint)lParam.ToInt64());
+            if ((uint)wParam == DownloadIconId)
+            {
+                if (_downloadAdded && mouse is WmLeftButtonUp or WmRightButtonUp && GetCursorPos(out var point))
+                    _showDownloads(point.X, point.Y);
+                return IntPtr.Zero;
+            }
             if (mouse == WmLeftButtonUp) _show();
             else if (mouse == WmRightButtonUp) ShowMenu(hwnd);
             return IntPtr.Zero;
@@ -129,6 +145,7 @@ public sealed class TrayService : IDisposable
         if (message == WmClose) { DestroyWindow(hwnd); return IntPtr.Zero; }
         if (message == WmDestroy)
         {
+            RemoveDownloadIcon();
             if (_timerActive) { KillTimer(hwnd, RetryTimerId); _timerActive = false; }
             if (_added) { var data = IconData(); ShellNotifyIcon(2, ref data); _added = false; }
             Volatile.Write(ref _window, IntPtr.Zero); PostQuitMessage(0); return IntPtr.Zero;

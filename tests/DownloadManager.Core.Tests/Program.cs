@@ -284,9 +284,13 @@ try
         var second = await engine.AddAsync(new(fixture.Url("range"), Connections: 4, ScheduledAt: due));
         await WaitFor(engine, first, j => j.Status == DownloadStatus.Downloading && j.DownloadedBytes > 100_000);
         Assert(Get(engine, second).Status == DownloadStatus.Scheduled, "Second scheduled download started before the first paused");
+        var active = engine.GetActiveSummaries();
+        Assert(active.Count == 1 && active[0].Id == first && active[0].DownloadedBytes > 0 &&
+            active[0].Progress > 0 && active[0].Segments.Count == 0, "Tray should show only the running transfer");
         await engine.PauseAsync(first);
         AssertHash(await Finish(engine, second), fixture.Bytes);
         Assert(Get(engine, first).Status == DownloadStatus.Paused, "First download did not stay paused");
+        Assert(engine.GetActiveSummaries().Count == 0, "Paused or completed downloads kept the tray icon visible");
     });
     await Test("Pause all stops active and scheduled downloads and preserves future schedules", async () =>
     {

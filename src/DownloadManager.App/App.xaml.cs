@@ -34,7 +34,19 @@ public partial class App : Application
     private void ShowNextBrowserDownload()
     {
         if (_exiting || _browserWindow != null || _browserInbox.TakeNext() is not { } request) return;
-        var window = new Window { Title = DownloadManager.Core.Localization.Messages.Get(request.Links == null ? "BrowserDownload" : "SelectedLinks"), Width = request.Links == null ? 530 : 820, Height = 740 };
+        var batch = request.Links != null;
+        var window = new Window
+        {
+            Title = DownloadManager.Core.Localization.Messages.Get(batch ? "SelectedLinks" : "BrowserDownload"),
+            Width = batch ? 920 : 530,
+            // Include the window chrome, controls and table header above the 42px rows.
+            Height = batch ? Math.Clamp(338 + request.Links!.Length * 42, 396, 800) : 740
+        };
+        if (batch)
+        {
+            window.MinimumWidth = 480;
+            window.MinimumHeight = 380;
+        }
         var view = new Microsoft.AspNetCore.Components.WebView.Maui.BlazorWebView { HostPage = "wwwroot/index.html" };
         DesktopActions.ConfigureWebView(view);
         view.RootComponents.Add(new Microsoft.AspNetCore.Components.WebView.Maui.RootComponent
@@ -58,7 +70,9 @@ public partial class App : Application
             if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
             {
                 presenter.IsAlwaysOnTop = true;
-                presenter.IsResizable = false; presenter.IsMaximizable = false; presenter.IsMinimizable = false;
+                presenter.IsResizable = batch;
+                presenter.IsMaximizable = batch;
+                presenter.IsMinimizable = false;
             }
             if (appWindow.Size.Height > area.Height - 24 || appWindow.Size.Width > area.Width - 24)
                 appWindow.Resize(new global::Windows.Graphics.SizeInt32(Math.Min(area.Width - 24, appWindow.Size.Width), Math.Min(area.Height - 24, appWindow.Size.Height)));
@@ -136,6 +150,7 @@ public partial class App : Application
                 native.AppWindow.TitleBar.IconShowOptions = Microsoft.UI.Windowing.IconShowOptions.ShowIconAndSystemMenu;
                 var exiting = false;
                 TrayService? tray = null;
+                DownloadFlyout? downloads = null;
                 var suppressInitialShow = false;
                 void ShowWindow() => MainThread.BeginInvokeOnMainThread(() =>
                 {
@@ -152,6 +167,7 @@ public partial class App : Application
                     if (exiting) return;
                     exiting = true;
                     _exiting = true;
+                    downloads?.Dispose();
                     _completedDownloads.Clear();
                     if (_shutdownWindow is { } countdown) CloseWindow(countdown);
                     if (_completionWindow is { } completion) CloseWindow(completion);
@@ -162,9 +178,12 @@ public partial class App : Application
                     tray?.Dispose();
                     Application.Current!.CloseWindow(window);
                 }
-                tray = new TrayService(ShowWindow, () => MainThread.BeginInvokeOnMainThread(ExitApp));
+                tray = new TrayService(ShowWindow, () => MainThread.BeginInvokeOnMainThread(ExitApp),
+                    (x, y) => native.DispatcherQueue.TryEnqueue(() => downloads?.Show(x, y)));
                 try { tray.Start(); }
                 catch (Exception) { tray.Dispose(); tray = null; }
+                if (tray != null)
+                    downloads = new DownloadFlyout(tray, _engine, _desktop, native.DispatcherQueue, ShowWindow);
                 suppressInitialShow = startInTray && tray != null;
                 native.AppWindow.Changed += (_, args) =>
                 {

@@ -131,15 +131,18 @@ else if (!BrowserOnly)
         <section class="modal batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-title">
             <div class="modal-heading">
                 <h2 id="batch-title" class="modal-title-row"><span class="inline-title-icon"><Icon Name="copy" /></span>@L.Get(BrowserOnly ? "SelectedLinks" : "BatchAdd")</h2>
-                <button class="icon-button" @onclick="CloseModals" disabled="@Busy" aria-label="@L.Get("Close")"><Icon Name="close" /></button>
+                @if (!BrowserOnly)
+                {
+                    <button class="icon-button" @onclick="CloseModals" disabled="@Busy" aria-label="@L.Get("Close")"><Icon Name="close" /></button>
+                }
             </div>
             <div class="settings-tabs add-tabs">
-                <button class="@(BatchTab != "schedule" && BatchTab != "proxy" ? "active" : "")" @onclick='() => BatchTab = "text"'>@L.Get("DownloadDetails")</button>
-                <button class="@(BatchTab == "schedule" ? "active" : "")" @onclick='() => BatchTab = "schedule"'>@L.Get("Scheduler")</button>
-                <button class="@(BatchTab == "proxy" ? "active" : "")" @onclick='() => BatchTab = "proxy"'>@L.Get("Proxy")</button>
+                <button class="@(BatchTab == "text" ? "active" : "")" @onclick='() => BatchTab = "text"'><Icon Name="link" />@L.Get("DownloadDetails")</button>
+                <button class="@(BatchTab == "schedule" ? "active" : "")" @onclick='() => BatchTab = "schedule"'><Icon Name="clock" />@L.Get("Scheduler")</button>
+                <button class="@(BatchTab == "proxy" ? "active" : "")" @onclick='() => BatchTab = "proxy"'><Icon Name="network" />@L.Get("Proxy")</button>
             </div>
-            <fieldset disabled="@Busy" class="settings-fields batch-body">
-                <div hidden="@(BatchTab is "schedule" or "proxy")">
+            <fieldset disabled="@Busy" class="batch-body">
+                <div class="batch-details" hidden="@(BatchTab != "text")">
                     @if (!BrowserOnly)
                     {
                         <div class="settings-tabs add-tabs">
@@ -163,9 +166,20 @@ else if (!BrowserOnly)
                     }
                     @if (BatchLinks.Count > 0)
                     {
-                        var selected = BatchLinks.Count(x => x.Selected);
+                        var selected = 0;
+                        double? totalSize = 0;
+                        foreach (var item in BatchLinks)
+                        {
+                            if (!item.Selected) continue;
+                            selected++;
+                            totalSize += item.Size;
+                        }
                         <div class="link-summary">
                             <strong>@L.Format("LinkCount", selected, BatchLinks.Count)</strong>
+                            @if (selected > 0 && totalSize.HasValue)
+                            {
+                                <bdi dir="ltr">@Display.Bytes(totalSize)</bdi>
+                            }
                             <button class="button ghost" @onclick="() => SelectLinks(true)">@L.Get("SelectLinks")</button>
                             <button class="button ghost" @onclick="() => SelectLinks(false)">@L.Get("ClearLinks")</button>
                         </div>
@@ -173,7 +187,14 @@ else if (!BrowserOnly)
                             <table class="link-grid">
                                 <thead><tr>
                                     <th><input type="checkbox" checked="@(selected == BatchLinks.Count)" aria-label="@L.Get("SelectLinks")" @onchange="e => SelectLinks(e.Value is true)" /></th>
-                                    <th>@L.Get("FileUrl")</th><th>@L.Get("LinkFormat")</th><th>@L.Get("FileSize")</th>
+                                    @foreach (var key in new[] { "FileUrl", "LinkFormat", "FileSize" })
+                                    {
+                                        <th scope="col">
+                                            @L.Get(key)
+                                            <span class="column-grip" role="separator" aria-orientation="vertical" tabindex="0"
+                                                  aria-label="@L.Format("ResizeColumn", L.Get(key))" title="@L.Get("ResizeHint")"></span>
+                                        </th>
+                                    }
                                 </tr></thead>
                                 <tbody>
                                     @foreach (var link in BatchLinks)

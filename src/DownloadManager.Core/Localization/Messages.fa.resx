@@ -633,4 +633,6 @@
   <data name="LinkFormat"><value>فرمت</value></data>
   <data name="ScheduleSelected"><value>زمان‌بندی موارد انتخابی</value></data>
   <data name="QueueEnabled"><value>فعال‌سازی شروع خودکار طبق زمان‌بندی</value></data>
+  <data name="ResizeColumn"><value>تغییر عرض ستون {0}</value></data>
+  <data name="ResizeHint"><value>برای تغییر عرض بکشید. برای تنظیم خودکار متناسب با محتوا دوبار کلیک کنید.</value></data>
 </root>
