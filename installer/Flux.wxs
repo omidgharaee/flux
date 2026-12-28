@@ -1,7 +1,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Flux Download Manager" Manufacturer="Omid Gharaee" Version="$(var.ProductVersion)" UpgradeCode="{C28FCF23-9B65-4DBE-BA08-AC8B9E432FAB}" Scope="perUser">
     <SummaryInformation Description="Flux Download Manager setup" />
-    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Flux is already installed." />
+    <MajorUpgrade AllowDowngrades="yes" />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="FluxIcon" SourceFile="$(var.PublishDir)\appicon.ico" />
     <Property Id="ARPPRODUCTICON" Value="FluxIcon" />
@@ -42,8 +42,8 @@
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <UI>
       <Dialog Id="FluxUpgradeNotice" Width="370" Height="150" Title="[ProductName] Setup">
-        <Control Id="Title" Type="Text" X="20" Y="18" Width="330" Height="20" Text="{\WixUI_Font_Title}Update Flux" />
-        <Control Id="Message" Type="Text" X="20" Y="48" Width="330" Height="40" Text="Flux is already installed. Setup will update or reinstall it with version [ProductVersion]." />
+        <Control Id="Title" Type="Text" X="20" Y="18" Width="330" Height="20" Text="{\WixUI_Font_Title}Replace Flux" />
+        <Control Id="Message" Type="Text" X="20" Y="48" Width="330" Height="40" Text="Flux is already installed. Setup will replace it with version [ProductVersion]." />
         <Control Id="Continue" Type="PushButton" X="235" Y="115" Width="56" Height="17" Default="yes" Text="Continue"><Publish Event="EndDialog" Value="Return" /></Control>
         <Control Id="Cancel" Type="PushButton" X="300" Y="115" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" /></Control>
       </Dialog>

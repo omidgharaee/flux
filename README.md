@@ -53,6 +53,10 @@
 
 ---
 
+## Returning to an older version
+
+Close Flux and back up your settings and download history. Run the older release's installer rebuilt with downgrade support. Check both versions in the warning and choose **Yes** to continue or **No** to keep the current version. Silent downgrades return code 1638. Previously distributed installers still enforce their original version checks.
+
 ## Installing the Google Chrome / Microsoft Edge Extension
 
 1. **Run Flux once** after installing (or building). On startup, Flux automatically registers the Native Messaging host (`com.flux.downloadmanager`) in the Windows Registry for both Chrome and Edge (`HKCU\Software\Google\Chrome` and `HKCU\Software\Microsoft\Edge`, pinned to extension ID `bhcpnjjgcelccaoikjjjkhelmchpipje`).
@@ -86,7 +90,6 @@
   ```powershell
   dotnet tool install --global wix --version 6.0.2
   wix extension add -g WixToolset.UI.wixext/6.0.2
-  wix extension add -g WixToolset.BootstrapperApplications.wixext/6.0.2
   ```
 
 ### Run Locally

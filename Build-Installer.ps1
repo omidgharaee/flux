@@ -134,7 +134,10 @@ try {
     & wix build (Join-Path $root 'installer\Flux.wxs') -arch x64 -ext WixToolset.UI.wixext `
         -d "PublishDir=$publishDir" -d "ProductVersion=$Version" -d "InstallerDir=$(Join-Path $root 'installer')" -out $temporaryMsi
     if ($LASTEXITCODE -ne 0) { throw "WiX build failed: $LASTEXITCODE" }
-    & wix build (Join-Path $root 'installer\Bundle.wxs') -arch x64 -ext WixToolset.BootstrapperApplications.wixext `
+    $bootDir = Join-Path $buildRoot 'bootstrapper'
+    & dotnet publish (Join-Path $root 'installer\Bootstrapper\FluxSetup.csproj') -c Release -o $bootDir
+    if ($LASTEXITCODE -ne 0) { throw "Bootstrapper publish failed: $LASTEXITCODE" }
+    & wix build (Join-Path $root 'installer\Bundle.wxs') -arch x64 -d "BootDir=$bootDir" `
         -d "MsiFile=$temporaryMsi" -d "ProductVersion=$Version" -d "IconFile=$(Join-Path $publishDir 'appicon.ico')" -out $temporaryExe
     if ($LASTEXITCODE -ne 0) { throw "WiX bundle build failed: $LASTEXITCODE" }
     Move-Item -LiteralPath $temporaryExe -Destination $outputFile -Force

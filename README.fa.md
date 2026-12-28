@@ -53,6 +53,10 @@
 
 ---
 
+## بازگشت به نسخهٔ قدیمی‌تر
+
+برنامه را ببندید و از تنظیمات و تاریخچهٔ دانلودها نسخهٔ پشتیبان بگیرید. نصاب نسخهٔ قدیمی را که با قابلیت بازگشت بازسازی شده اجرا کنید. در پنجرهٔ هشدار هر دو شمارهٔ نسخه را بررسی کنید. برای ادامه **Yes** و برای حفظ نسخهٔ فعلی **No** را بزنید. بازگشت در حالت بی‌صدا با کد 1638 متوقف می‌شود. فایل‌های نصاب قبلی همچنان محدودیت نسخهٔ خودشان را دارند.
+
 ## نحوهٔ نصب افزونهٔ مرورگر (Google Chrome و Microsoft Edge)
 
 ۱. پس از نصب (یا اجرای نسخهٔ ساخته‌شده)، **یک بار برنامهٔ Flux را اجرا کنید** تا پل ارتباطی Native Messaging (`com.flux.downloadmanager`) به‌صورت خودکار در رجیستری ویندوز برای Chrome و Edge ثبت شود (شناسهٔ ثابت افزونه: `bhcpnjjgcelccaoikjjjkhelmchpipje`).
@@ -90,7 +94,6 @@
   ```powershell
   dotnet tool install --global wix --version 6.0.2
   wix extension add -g WixToolset.UI.wixext/6.0.2
-  wix extension add -g WixToolset.BootstrapperApplications.wixext/6.0.2
   ```
 
 ### اجرا در محیط توسعه
